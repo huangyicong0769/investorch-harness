@@ -1,6 +1,6 @@
 {
   "core": ">=0.4.0,<0.5",
-  "sha256": "dd3312eb82d61b807ded5e606a378ffc90d4b445ed7462d1e3fa44fb1831efc3",
+  "sha256": "a3d0245acad4063d50664e1408508bf0ca21d5ea0f0ca830a577529cecfb3a7c",
   "skills": {
     "investorch-configuration": {
       "files": {
