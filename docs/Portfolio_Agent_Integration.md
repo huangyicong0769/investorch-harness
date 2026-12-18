@@ -3,10 +3,7 @@
 ## Purpose and layering
 
 The tool adapter exposes the Portfolio business API to the main InvestOrch Agent through explicit local tools.
-The dependency direction is Main Agent → Portfolio tool adapter → `PortfolioOperations` → Portfolio
-persistence → Portfolio domain. Tools translate Agent-facing JSON values to typed business inputs and
-serialize typed results; they do not allocate Ledger sequence, implement transactions, project state, or write
-SQLite directly.
+The Main Agent calls the host adapter, which delegates to `investorch.contracts.portfolio` and `investorch.api.PortfolioOperations`. The shared contract translates JSON values and serializes receipts. Harness keeps SDK callbacks, approval and Session associations. Core allocates Ledger sequences, owns transactions and projects business state.
 
 One `PortfolioOperations` instance is created by the application host, exposed as `ApplicationHost.portfolios`, and
 passed through `AgentLoop` into every `AgentContext`. No database connection or module-global Portfolio service is

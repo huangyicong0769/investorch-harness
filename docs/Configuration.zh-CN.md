@@ -2,6 +2,12 @@
 
 [English](Configuration.md)
 
+## 配置归属
+
+默认根目录为 `~/.investorch`。Core 的 `core.toml` 保存 `paths.workspace`、`paths.state`、`backtest.*`、`portfolio_tools.*` 和 `cnequity.config_path`。移动目录必须停写、备份并离线完成。`investorch.toml` 保存本页的模型示例、授权、审批及 `cnequity.mcp_cache_tools_list` 等宿主字段，`mcp.toml` 保存 MCP 注册表。接管后，旧文件中残留的业务字段不会覆盖 Core。
+
+Settings 同时显示两侧设置。两边都有草稿时分别保存，每次只修改一个文件。外部修改的热设置在下次读取操作快照时生效，等待重启的字段仍使用原值。可用 `get_config` 读取生效值。`persist=false` 只改变当前宿主，单次回测假设应通过 `run_backtest.parameters` 提供。
+
 ## 两层配置
 
 - `models.<id>` 注册命名的 API key 或 ChatGPT 连接。

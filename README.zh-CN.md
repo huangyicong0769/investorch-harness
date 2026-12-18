@@ -1,167 +1,71 @@
-> **Internal extraction build. Do not release or install over a user instance.**
-
-# InvestOrch Agent
+# InvestOrch Harness
 
 [English](README.md)
 
-InvestOrch Agent 是面向个人投资者的本地优先、human-in-the-loop 投资编排 Agent。长期目标是支持从研究、策略开发和回测，到组合决策、交易、持仓监控与复盘的完整流程。
+InvestOrch Harness 0.1.0 是 InvestOrch Core 0.4.x 的实验性客户端，保留 Web、Textual TUI、普通控制台、Agent 运行时、Session 历史、审批和六个内置 Skill。Core 管理组合账本、业务配置和回测产物，两个包共用同一份本地实例。
 
-## 功能
+**从 0.3.3 升级时，请先停止所有写入，在私有副本完成[升级演练](docs/Upgrade.zh-CN.md)。** 旧实例需要显式接管。原 `investorch` 命令现在显示 Core 帮助，客户端改用 `investorch-agent`。
 
-- Web 和 [Textual](https://github.com/Textualize/textual) TUI，以及诊断用 plain console。
-- 多代理任务委派与并行研究，可在 Web 查看子任务进度、对话和结果。
-- API Key 或 ChatGPT 模型连接，每个对话可选择模型和推理强度。
-- 持久化对话、归档恢复与历史分支，通过上下文压缩支持长任务。
-- Workspace 文件编辑、图片对话、命令执行与任务计划。
-- [RQAlpha](https://github.com/ricequant/rqalpha) 日频股票回测；保留 [CNEquity](https://github.com/rootSunc/cnequity) 集成，发行包不安装 CNEquity 依赖。
-- 记录已确认成交、资金流、持仓与现金的 Portfolio，以及可审计的 Ledger。
-- 可复用 Skills 和外部 MCP 集成。
-- 模型用量、失败诊断、本地备份与恢复。
+## 试用候选包
 
-券商账户镜像、QMT Gateway、实盘交易和统一投资数据层属于后续工作。详见[产品路线图](docs/InvestOrch_Agent_Product_Roadmap.zh-CN.md)。
+支持 macOS、Linux 和 Python 3.12–3.14，环境由 [uv](https://docs.astral.sh/uv/) 管理。Shell 工具目前只支持 macOS。使用已构建的 wheel 无需安装 Node。
 
-## 兼容性
-
-核心应用支持 macOS 和 Linux，Agent 命令执行仅支持 macOS。已有安装应先按[升级说明](docs/Upgrade.zh-CN.md)操作，再更换版本。
-
-对话、配置与生成的文件保存在本地。已配置的模型 Provider 和 MCP 服务会接收调用所需的内容。Web 只监听 loopback。
-
-## 环境要求
-
-- Python 3.12–3.14（`>=3.12,<3.15`）
-- [uv](https://docs.astral.sh/uv/)
-- Responses 兼容的 API Key 连接，或具备资格并授权计划用量的 ChatGPT 账号
-
-下方安装命令使用 Python 3.12。
-
-## 安装
-
-### PyPI
-
-将 InvestOrch Agent 安装为 uv 管理的工具：
+在空目录放入两个已审核的 wheel，对照构建记录核验 SHA-256。以下命令创建独立解释器和临时 HOME。
 
 ```bash
-uv tool install --python 3.12 investorch
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python \
+  ./investorch-0.4.0-py3-none-any.whl \
+  ./investorch_harness-0.1.0-py3-none-any.whl
+export HOME="$(mktemp -d)"
+.venv/bin/investorch-agent web --port 1334
+```
+
+打开[本地设置向导](http://127.0.0.1:1334/setup)。Web 仅监听本机回环地址。可以配置兼容 Responses 的 API 连接或符合条件的 ChatGPT 授权，并为所需角色选择模型。可选的连接测试会发送真实请求。调用模型或 MCP 服务时，相关内容会发送给相应服务。
+
+同一环境中，`investorch-agent` 启动 TUI，`investorch-agent --plain` 启动普通控制台。`investorch-agent doctor` 离线检查完整实例，`investorch doctor` 仅检查 Core。
+
+## 正式发版后安装
+
+待 Core 和 Harness 发布后，各自安装为独立工具。单独安装 Harness 时，其私有环境中的 Core 命令不会自动出现在当前 Shell 的搜索路径。
+
+```bash
+uv tool install --python 3.12 'investorch==0.4.0'
+uv tool install --python 3.12 ./investorch_harness-0.1.0-py3-none-any.whl
 investorch-agent web
 ```
 
-安装后的命令是 `investorch`。替换已有安装前，先完成备份和预检。仍在使用旧式 `[models.<role>]` 配置时，按指南手动转换。[升级说明](docs/Upgrade.zh-CN.md)
+Harness 首版按独立 GitHub Release 准备。通过 `uv tool uninstall investorch-harness` 卸载客户端后，单独安装的 Core 和用户实例继续保留。
 
-### 源码安装
+## 本地实例
 
-克隆仓库默认分支，并按锁文件安装依赖。
+- 默认根目录为 `~/.investorch`。首次启动可初始化空目录，或绑定已正常运行的纯 Core 实例。已有实例缺库时必须先恢复。
+- `core.toml` 管理共享路径、回测、账本条数上限及 CNEquity 配置路径。`investorch.toml` 管理模型、凭据、审批和宿主偏好。两类设置分别保存。需要重启时，当前进程继续使用原数据源。
+- 已绑定实例可显式执行 `investorch-agent --update` 更新内置项。请先检查本地改动，再执行并重启。自定义 Skill、独立派生版本、启用状态、Memory 及历史 Session 提示均保留。
+- Web 支持查看组合摘要和账本、围绕指定组合提问。业务写入和回测执行遵循原审批策略。回测会以当前用户权限执行 Python，运行前请审查策略。组合记账不会向券商下单。
+- 操作前停止其他写入者。结果不明时先查账，转账保持双边配对，回测期间保持源文件不变。本次拆分沿用原业务行为。
 
-```bash
-git clone https://github.com/huangyicong0769/investorch-harness.git
-cd investorch-agent
-uv sync --locked --python 3.12
-```
+## 开发和验证
 
-下文使用 `uv run --locked investorch`。如果通过工具安装，请省略 `uv run --locked`，直接以 `investorch` 开始每条命令。
-
-### 发行 wheel
-
-将同一发行版的 wheel 和 `SHA256SUMS` 下载到同一目录。[最新 GitHub 发行版](https://github.com/huangyicong0769/investorch-harness/releases/latest)
-
-将 `X.Y.Z` 替换为下载文件名中的版本号，再执行对应平台的校验命令。
+锁文件从 `wheelhouse/` 读取 Core wheel。发布前使用经审核的本地文件和摘要，发布后可用 `scripts/prepare_core.py --pypi` 获取锁定版本。
 
 ```bash
-wheel=./investorch-X.Y.Z-py3-none-any.whl
-
-# macOS
-awk -v wheel="$wheel" '$2 == wheel' SHA256SUMS | shasum -a 256 -c -
-# Linux
-awk -v wheel="$wheel" '$2 == wheel' SHA256SUMS | sha256sum -c -
-```
-
-校验通过后安装 wheel。
-
-```bash
-uv tool install --python 3.12 "$wheel"
-```
-
-wheel 包含 Web 生产 bundle，运行时不需要 Node.js。源码构建 wheel 使用 `uv build --no-sources`；修改前端后，须先重建 Web bundle。
-
-## 首次运行
-
-启动 Web：
-
-```bash
-uv run --locked investorch-agent web
-```
-
-打开 <http://127.0.0.1:1334> 完成 Setup。添加 API Key 连接或选择 **Continue with ChatGPT**，再选择初始 Agent 模型。纯 ChatGPT 配置无需 API Key。进入 Chats 前可测试连接，后续设置在 Settings 中修改。
-
-完成设置后，也可启动 TUI 或诊断用 plain console：
-
-```bash
-uv run --locked investorch
-uv run --locked investorch-agent --plain
-```
-
-## 前端开发
-
-前端开发使用 `frontend/.node-version` 固定的 Node.js 版本。启动 Python Web server 后，在另一个终端启动 Vite：
-
-```bash
-cd frontend
-npm ci
-npm run dev
-```
-
-打包前端改动前执行：
-
-```bash
-npm run typecheck
-npm run lint
-npm run build
-```
-
-`npm run build` 会替换 `src/investorch_harness/web/static` 中已跟踪的生产 bundle。运行已构建 wheel 不需要 Node.js。
-
-## 验证与打包
-
-```bash
+uv run --no-project --python 3.12 python scripts/prepare_core.py \
+  --wheel "$CORE_WHEEL" --sha256 "$CORE_SHA256"
+uv sync --locked --dev --reinstall-package investorch
+uv run --locked python scripts/bundle_skills.py --check
 uv run --locked ruff format --check .
 uv run --locked ruff check .
 uv run --locked pytest
+uv run --locked python scripts/qualify_management_storage.py
 uv build --no-sources
+uv run --no-project --python 3.12 python scripts/smoke_distributions.py
 ```
 
-## 第三方基础
-
-InvestOrch Agent 构建于以下项目之上：
-
-- [OpenAI Agents SDK](https://github.com/openai/openai-agents-python)：Agent 执行、Tool、Session、HITL 与 MCP 集成。
-- [RQAlpha](https://github.com/ricequant/rqalpha)：回测引擎。
-- [CNEquity](https://github.com/rootSunc/cnequity)：可选 A 股数据后端。
-- [FastAPI](https://github.com/fastapi/fastapi)、[React](https://github.com/facebook/react) 与 [Vite](https://github.com/vitejs/vite)：Web 客户端。
-- [Textual](https://github.com/Textualize/textual)：TUI。
-- [uv](https://github.com/astral-sh/uv)：Python 环境、lockfile 与打包工作流。
-
-InvestOrch Agent 自有代码和文档采用 [Apache-2.0](LICENSE) 许可证，第三方组件仍适用各自的许可证。RQAlpha 及其 RQRisk 依赖对各自定义的非商业与商业用途采用项目自己的许可条款，InvestOrch Agent 的许可证不会覆盖这些条款。详情及随包 Web 客户端的许可清单见[第三方声明](THIRD_PARTY_NOTICES.md)。
-
-## 人与 AI 的开发协作
-
-InvestOrch Agent 是由人主导、AI 辅助开发的个人研究项目。个人开发者的时间、知识和工程能力有限，因此借助 AI 扩展调研、设计、实现和验证能力；项目所有者仍深度参与产品设计、投资领域建模、架构、安全边界和关键代码编写。
-
-- 人负责产品方向、投资领域判断、架构取舍、关键代码编写，以及最终 review 与验收。
-- AI 参与代码调查、方案讨论、辅助实现、测试和文档编写。
-- 需求不清时先讨论再实现，最终改动由人审查决定。
+前端按 `frontend/.node-version` 指定版本运行。在 `frontend/` 中依次执行 `npm ci`、`npm run typecheck`、`npm run lint`、`npm run build` 和 `npm run licenses:check`。提交生成的 `src/investorch_harness/web/static/`。
 
 ## 文档
 
-- [发行说明](docs/releases/)。
-- [维护者发布指引](docs/Publishing.md)：review、GitHub Release 与 PyPI 发布。
-- [配置指南](docs/Configuration.zh-CN.md)、[升级说明](docs/Upgrade.zh-CN.md)与[备份和恢复](docs/Backup_and_Recovery.zh-CN.md)。
-- [架构](docs/InvestOrch_Agent_Architecture.zh-CN.md)：已实现系统与当前边界。
-- [Runtime / Session 执行模型](docs/Runtime_Session_Execution_Model.zh-CN.md)：生命周期与并发规则。
-- [产品路线图](docs/InvestOrch_Agent_Product_Roadmap.zh-CN.md)：已确认方向、待决策事项和候选主题。
+[配置](docs/Configuration.zh-CN.md) · [备份与恢复](docs/Backup_and_Recovery.zh-CN.md) · [架构](docs/InvestOrch_Agent_Architecture.zh-CN.md) · [会话运行模型](docs/Runtime_Session_Execution_Model.zh-CN.md) · [维护范围](docs/InvestOrch_Agent_Product_Roadmap.zh-CN.md) · [发布核对](docs/Publishing.md) · [代码来源](ORIGIN.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
 
-## 投资免责声明
-
-InvestOrch Agent 是个人研究与软件项目，不提供投资、法律、税务或会计建议，也不推荐或招揽任何证券或交易。
-
-市场数据、第三方数据、模型输出、计算和回测可能不准确、不完整、存在延迟，或受到假设与事后偏差影响。历史表现和回测结果不代表未来结果。
-
-采取行动前请独立核验数据与输出。投资决策、账户凭证、系统配置、监管合规及由此产生的收益或损失均由使用者负责。连接真实资金前，请先在非生产账户和环境中测试。
+研究结果和模拟数据仅供查验，做投资决策前请独立核实行情及模型输出。

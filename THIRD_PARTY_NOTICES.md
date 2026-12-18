@@ -1,6 +1,10 @@
 # Third-party notices
 
-InvestOrch Agent is licensed under the [Apache License 2.0](LICENSE). That license covers InvestOrch Agent's own code and documentation only. Third-party software, services, market data, and other external content retain their respective terms.
+InvestOrch Harness is licensed under the [Apache License 2.0](LICENSE). That license covers InvestOrch Harness's own code and documentation only. Third-party software, services, market data, and other external content retain their respective terms.
+
+## Included investment workflows
+
+The bundled copies of `investorch-portfolio`, `qmt-strategy` and `rqalpha-strategy` derive from InvestOrch Skills 0.1.0 under Apache-2.0. The host supplies its own SDK operation guides and adds a top-level version field. See [source provenance](ORIGIN.md). The release includes the reviewed examples and references but no market data, broker software or third-party client implementation.
 
 ## Python runtime dependencies
 
@@ -8,16 +12,23 @@ The Python distribution declares, but does not bundle, its runtime dependencies.
 
 | Project | Role | License |
 | --- | --- | --- |
+| InvestOrch 0.4.x | Shared investment services and storage | Apache-2.0 |
+| [HTTPX](https://github.com/encode/httpx) | HTTP client | BSD-3-Clause |
+| [OpenAI Python](https://github.com/openai/openai-python) | Responses API transport | Apache-2.0 |
+| [Pydantic](https://github.com/pydantic/pydantic) | Configuration and request validation | MIT |
+| [PyJWT](https://github.com/jpadilla/pyjwt) | Authorization token validation | MIT |
+| [PyYAML](https://github.com/yaml/pyyaml) | Skill metadata | MIT |
+| [websockets](https://github.com/python-websockets/websockets) | Live client updates | BSD-3-Clause |
 | [FastAPI](https://github.com/fastapi/fastapi) | Web application framework | MIT |
 | [OpenAI Agents SDK](https://github.com/openai/openai-agents-python) | Agent runtime, Tools, sessions, HITL, and MCP integration | MIT |
-| [RQAlpha](https://github.com/ricequant/rqalpha) | Backtesting engine | Project-specific license described below |
+| [RQAlpha](https://github.com/ricequant/rqalpha) | Backtesting engine installed through Core | Project-specific license described below |
 | [RQRisk](https://github.com/ricequant/rqrisk) | Risk calculations installed through RQAlpha | Project-specific license described below |
 | [socksio](https://github.com/sethmlarson/socksio) | SOCKS protocol support | MIT |
 | [Textual](https://github.com/Textualize/textual) | TUI framework | MIT |
 | [TomlKit](https://github.com/python-poetry/tomlkit) | TOML parsing and editing | MIT |
 | [Uvicorn](https://github.com/Kludex/uvicorn) | ASGI server | BSD-3-Clause |
 
-The optional `cnequity` extra installs [CNEquity](https://github.com/rootSunc/cnequity), which is licensed under Apache-2.0.
+The optional [CNEquity](https://github.com/rootSunc/cnequity) integration requires a separately installed provider. Harness declares no CNEquity extra and ships no provider software or credentials.
 
 ### RQAlpha and RQRisk restrictions
 
@@ -25,7 +36,7 @@ RQAlpha's repository license is not an unmodified Apache-2.0 license. It permits
 
 RQRisk is installed as a dependency of RQAlpha. Its distribution includes a separate license with the same non-commercial and commercial-use distinction. See the complete [RQRisk license](https://github.com/ricequant/rqrisk/blob/master/LICENSE.txt).
 
-InvestOrch Agent's Apache-2.0 license does not replace, broaden, or override either license.
+InvestOrch Harness's Apache-2.0 license does not replace, broaden, or override either license.
 
 ## Bundled Web client
 

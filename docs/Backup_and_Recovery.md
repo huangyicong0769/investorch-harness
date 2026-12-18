@@ -1,82 +1,45 @@
-# Backup and recovery
+# Offline backup and recovery
 
 [简体中文](Backup_and_Recovery.zh-CN.md)
 
-InvestOrch creates local ZIP backups and verifies their integrity. Restore is a manual operation into an empty directory.
+Stop every process using the instance, including Web, TUI, plain console, Core writers and background tasks. Preserve a separate, private copy of the complete root and external data before upgrading. Include SQLite sidecars and historical migration archives in that private copy.
 
-## Create an offline backup
+| Contents | `investorch backup create` | `investorch-agent backup create` |
+| --- | --- | --- |
+| Scope in a new manifest | `core` | `full` |
+| `core.toml`, Portfolio database and business Workspace files | Included | Included |
+| Backtest results | Included unless `--exclude-artifacts` | Same |
+| Session database, Journal, Skill registry and installed Skills, Memory, host marker if present | Excluded | Included |
+| `investorch.toml` | Excluded | Redacted unless `--include-sensitive-config` |
+| `mcp.toml` | Excluded | Only with `--include-sensitive-config` |
+| Market-data bundle, external source credentials, symlinks, host job outputs, logs, historical migration archives | Keep separately | Keep separately |
 
-Stop Web, TUI, plain-console clients and other processes writing the root or Workspace. Keep them stopped until the command finishes. The command checks writable open files when `lsof` is available and reports limited visibility; this is a practical check, not a freeze of other processes.
+A ZIP is unencrypted. Workspace files, Journal text, embedded images and user-created Skills can contain sensitive data. The redacted option removes known configuration secrets. Inspect all other content before sharing an archive. Store sensitive backups privately and never publish them with software releases.
 
-```sh
-investorch-agent backup create --output /path/outside-root/investorch-backup.zip
-investorch-agent backup verify /path/outside-root/investorch-backup.zip
+## Create and inspect
+
+Set `ROOT` to the absolute instance directory. Set `OUT` to a private, existing directory outside it. Choose a new filename every time. An older root needs [explicit adoption](Upgrade.md) before a new-format backup.
+
+```bash
+investorch-agent doctor --root "$ROOT" --json
+investorch-agent backup create --root "$ROOT" --output "$OUT/full.zip"
+investorch-agent backup verify "$OUT/full.zip"
+investorch backup create --root "$ROOT" --output "$OUT/business.zip"
+investorch backup verify "$OUT/business.zip"
 ```
 
-The output directory must exist. The destination must be outside the configured root and must not already exist. Creation publishes the final archive only after verification. On POSIX its permissions are `0600`.
+Review `scope`, `layout`, `files`, the SQLite versions, exclusions and warnings. The client provides its own redacted configuration and delegates the single offline backup operation to Core. The verifier accepts the historical v1 archive and the new v2 scopes. It checks the declared inventory, paths, hashes and database structure. It cannot establish who created an archive. Check its provenance separately.
 
-To use a separate root or omit backtest artifacts:
+## Recover into a new location
 
-```sh
-investorch-agent backup create --root /path/to/root --output /path/to/backup.zip --exclude-artifacts
+Use an absent or empty directory. Do not extract by hand over a running instance.
+
+```bash
+investorch-agent backup restore "$OUT/full.zip" --destination "$OUT/recovered"
+investorch-agent doctor --root "$OUT/recovered" --json
+investorch portfolio list --include-archived --root "$OUT/recovered" --json
 ```
 
-In a source checkout, prefix commands with `uv run --locked`.
+For a business-only archive use `investorch backup restore` and inspect it with `investorch doctor`. A v1 restoration may need `migrate instance`. Restore excluded market data and the required private configuration separately. A redacted recovery can return to Setup. Check custom paths, balances, latest sequences, strategy files and prior runs. For a full recovery also compare Session links, Journal contents, disabled and custom Skills and Memory. Retain the source until the independent copy is verified.
 
-## Contents
-
-The archive contains Session and Portfolio SQLite snapshots, Session journals, the Skill registry, installed Skills, `MEMORY.md`, and other Workspace files. SQLite snapshots include committed WAL rows without checkpointing the source. The manifest records each file's relative path, byte count and SHA-256, database schema versions, exclusions and the configured directory layout.
-
-By default, `investorch.toml` contains only non-secret overrides; the entire `secrets` table and model endpoints containing URL user information, query parameters or fragments are omitted. Raw `mcp.toml`, logs, background-job files, the configured RQAlpha bundle and CNEquity configuration are excluded. `--exclude-artifacts` additionally omits the configured artifact directory. Symlinks are skipped and reported. Files outside the root are not followed.
-
-Workspace files and journals can themselves contain private information or credentials. Every backup is **unencrypted**, including the default archive. To explicitly include original Local TOML and MCP configuration:
-
-```sh
-investorch-agent backup create --output /path/to/private-backup.zip --include-sensitive-config
-```
-
-The manifest marks this choice. Keep the archive private; the command does not upload it.
-
-## Restore into an empty root
-
-1. Stop all writers and run `backup verify`. Verification checks archive members, relative paths, sizes, hashes and recorded SQLite versions; it does not test provider connectivity or market data.
-2. Choose a new, nonexistent target directory. Preserve the original root until the restored data has been checked.
-3. From a source checkout, run the following recipe with your archive and target paths. It uses the recorded paths, including custom `paths.state` and `paths.workspace`; it does not assume directories named `state` and `workspace`.
-
-```sh
-uv run --locked python - /path/to/backup.zip /path/to/new-root <<'PY'
-import os
-import shutil
-import sys
-import zipfile
-from pathlib import Path
-from investorch_harness.backup import verify_backup
-
-archive_path = Path(sys.argv[1])
-target = Path(sys.argv[2])
-manifest = verify_backup(archive_path)
-target.mkdir(mode=0o700, parents=False, exist_ok=False)
-with zipfile.ZipFile(archive_path) as archive:
-    for record in manifest["files"]:
-        destination = target / record["path"]
-        destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with archive.open(record["path"]) as source, destination.open("xb") as output:
-            shutil.copyfileobj(source, output)
-        if os.name == "posix":
-            destination.chmod(0o600)
-print("Restored layout:", manifest["layout"])
-PY
-investorch-agent doctor --root /path/to/new-root --json
-investorch-agent upgrade check --root /path/to/new-root --json
-```
-
-4. Compare Session IDs/titles and journal entries, Portfolio IDs and ledger sequences, Skill enabled state, and important Workspace file hashes with the original. Reapply executable permissions to scripts that need direct execution; restored files are private by default.
-5. Re-enter excluded model credentials/endpoints and MCP settings. Reinstall or download excluded market-data dependencies when needed. A warning for missing credentials or untested data is expected before this step.
-6. If Portfolio migration is required, follow [Upgrade](Upgrade.md). Do not initialize a replacement database over unreadable existing data.
-7. To use the restored root with normal `investorch-agent web`/TUI/plain commands, stop clients, retain the previous `~/.investorch` under a separate backup name and move the restored directory to `~/.investorch`. Start Web Setup if credentials are missing, then compare the same records in the application.
-
-If extraction is interrupted, keep the archive and retry into another empty directory. The product does not provide an automatic restore or rollback command.
-
-## Recovery evidence
-
-`tests/behavior/test_backup_behavior.py` performs a real SQLite/ZIP restore between distinct temporary roots with custom directory names. It compares Session identity/title, Portfolio ledger and cash projection, disabled Skill registration, journals, `MEMORY.md` and a strategy file. Separate cases verify committed WAL rows, source preservation, credential exclusions, writer detection and damaged-archive rejection. `tests/behavior/test_management_cli_behavior.py` also executes create/verify as subprocess commands under an isolated HOME.
+For a disposable rehearsal in a prepared checkout, run `uv run --locked python scripts/qualify_management_storage.py`. It compares both scopes, redacted and sensitive recovery, custom job directory exclusions and source file hashes. It uses synthetic data and makes no provider calls.

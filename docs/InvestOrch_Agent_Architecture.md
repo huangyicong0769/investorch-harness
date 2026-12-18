@@ -6,6 +6,12 @@
 
 This document describes the current source architecture. Future product directions are recorded in the [Product Roadmap](InvestOrch_Agent_Product_Roadmap.md).
 
+## Package boundary
+
+`investorch-agent` and `python -m investorch_harness` start this client. `ApplicationHost` calls `investorch.api.open_core` for a single existing instance. SDK names, schemas, approvals and Session notifications stay in Harness. `investorch.contracts.portfolio` handles input conversion and receipts. Web reads and Agent operations access the same public Portfolio service. Core owns transactions, Ledger replay and schema upgrades. Session deletion changes only host state.
+
+Three investment workflows come from a pinned release archive. The build supplies host operation guides so approved SDK calls remain the execution path. Skill creation, installation and host configuration remain local.
+
 ## System context
 
 ```text
@@ -60,7 +66,7 @@ Management routes add `/skills`, `/skills/:name`, `/settings`, `/system`, and `/
 
 ### TUI
 
-`investorch` starts the Textual client. It uses the same application services and Runtime callbacks as Web. Session selection, timeline projection, composer behavior, Queue, Todo, approval, processes, and usage are presentation concerns; they do not own execution state.
+`investorch-agent` starts the Textual client. It uses the same application services and Runtime callbacks as Web. Session selection, timeline projection, composer behavior, Queue, Todo, approval, processes, and usage are presentation concerns; they do not own execution state.
 
 ### Plain console
 
@@ -199,19 +205,21 @@ All Sessions share the same workspace. Concurrent Runs can therefore target the 
 
 ## Backtesting
 
-`run_backtest` validates a Workspace-relative RQAlpha strategy, captures one immutable configuration snapshot, executes a daily stock backtest, and writes reproducibility metadata plus analyser artifacts under the configured Workspace directory.
+After SDK approval, `run_backtest` delegates to Core. Core validates a Workspace-relative RQAlpha strategy, captures one immutable configuration snapshot, executes a daily stock backtest, and writes reproducibility metadata plus analyser artifacts under the configured Workspace directory.
 
 AppConfig supplies execution defaults. The typed `parameters` argument overrides T+1, dividend and tax handling, price validation, matching, trading limits, slippage and transaction costs for one invocation. Null or omitted fields inherit defaults; explicit false and zero override them. The tool resolves one immutable effective parameter set without updating AppConfig, returns it as `runtime`, and records the same values in `request.json.runtime`. Initial cash and benchmark remain separate arguments. Source selection, paths and inspection limits remain application configuration; source selection also governs startup capabilities. Single-run assumptions use tool parameters; changing future application defaults uses the configuration workflow.
 
-The default data path is a native RQAlpha bundle. When `backtest.use_cnequity=true` and the optional dependency is installed, RQAlpha loads `investorch_harness.backtest.rqalpha_mod` by configuration string and overlays CNEquity daily bars and adjustment factors while retaining RQAlpha market semantics.
+The default data path is a native RQAlpha bundle. When `backtest.use_cnequity=true` and the optional dependency is installed, RQAlpha loads `investorch.backtest.rqalpha_mod` by configuration string and overlays CNEquity daily bars and adjustment factors while retaining RQAlpha market semantics.
 
-CNEquity is optional and user-operated. `investorch-agent data` passes arguments to its CLI, and the application may compose its read-only stdio MCP server. CNEquity itself owns ingestion, repair, retry, locking, and recovery.
+CNEquity is optional and user-operated. `investorch data` passes arguments to its CLI, and the application may compose its read-only stdio MCP server. CNEquity itself owns ingestion, repair, retry, locking, and recovery.
 
 ## Persistence
 
 Persistent state under the configured root is intentionally split by responsibility:
 
-- `<root>/investorch.toml`: local overrides and secrets;
+- `<root>/core.toml` stores shared paths, backtest defaults and Ledger limits.
+- `<root>/investorch.toml` stores models, authorization, approvals and host preferences.
+- `<state>/harness.json` marks a bound client. Core records reserved custom job directories in `workspace-exclusions.json`.
 - `<root>/mcp.toml`: MCP registry;
 - `<root>/workspace/`: user-owned workspace and generated artifacts;
 - `<state>/sessions.db`: Agents SDK continuation plus application session metadata;
@@ -225,7 +233,7 @@ The SQLite continuation is model state and may be compacted. The JSONL journal i
 
 ## Configuration
 
-`config_schema.AppConfigSchema` is the single authority for field types, defaults, constraints, secret sensitivity and lifecycle (`hot`, `restart_required`, `immutable`). `AppConfig` combines Schema defaults, Local TOML overrides and permitted temporary configuration changes. No packaged default TOML participates at runtime. `paths.root` defaults to `~/.investorch`, accepts explicit programmatic bootstrap injection, and cannot be redirected by Local TOML.
+`config_schema.AppConfigSchema` combines public Core settings models with host fields. `AppConfig` routes each persistent leaf to its owner. Mixed-file writes are refused before saving. Temporary changes remain local. The next operation snapshot refreshes hot Core settings while shared paths and data sources remain fixed until restart. The default root `~/.investorch` cannot be redirected by TOML.
 
 `AppConfig` exposes effective/saved public views, readiness, JSON Schema, atomic batch updates, reset-by-removing-override and independent snapshots. Complete candidate validation precedes writes; comments and neighboring settings are retained. Atomic file replacement and a small write lock protect persistence, and detected external edits reject stale writes. Restart-required changes remain next-start values. AppConfig contains no caller identity or authorization policy: the Agent Tool separately rejects edits to `models.*`, `agents.*`, `secrets.*`, `auth.*` and `permission.*`, while direct operator writes use the HTTP boundary.
 
@@ -282,7 +290,7 @@ Non-built-in installation validates then independently reviews the current candi
 | System `/api/system`, `doctor`, `upgrade check` | Shared read-only diagnostics; no provider calls, MCP connection, initialization or migration. |
 | Offline Backup Create / Verify | Snapshot and manifest verification; default archives omit raw credential configuration. |
 
-Portfolio migration stays in the existing Portfolio migration module, including schema v6 and explicit retirement of legacy live state. The management layer reports required action instead of migrating. Restore is an operator procedure into a separate root while the application is stopped; there is no general Restore CLI or automatic rollback. See [Upgrade](Upgrade.md) and [Backup and Recovery](Backup_and_Recovery.md).
+Core owns Portfolio migration. Harness owns Session migration. `investorch-agent backup restore` checks the archive and restores to a separate empty directory. See [Upgrade](Upgrade.md) and [Backup and recovery](Backup_and_Recovery.md).
 
 ## Image conversation content
 

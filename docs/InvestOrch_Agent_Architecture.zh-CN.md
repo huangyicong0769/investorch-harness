@@ -6,6 +6,12 @@
 
 本文描述当前源码架构。未来产品方向记录在[产品路线图](InvestOrch_Agent_Product_Roadmap.zh-CN.md)。
 
+## 拆分后的接口
+
+`investorch-agent` 和 `python -m investorch_harness` 启动客户端。`ApplicationHost` 调用 `investorch.api.open_core` 绑定唯一实例。组合工具保留 SDK 工具名、参数、审批及关联通知，`investorch.contracts.portfolio` 负责输入转换和回执。Web 读取和 Agent 工具使用同一份公开组合服务。组合数据的事务、账本回放和 schema 升级由 Core 负责。删除会话只修改宿主状态。
+
+三项投资工作流来自固定版本的独立归档，构建时替换平台操作示例，审批仍通过原 SDK。技能创建、安装和宿主配置留在本仓。
+
 ## 系统上下文
 
 ```text
@@ -56,7 +62,7 @@ Host 拥有进程生命周期资源。Run 不拥有 Workspace、MCP manager 或�
 
 ### TUI
 
-`investorch` 启动 Textual 客户端。它与 Web 使用相同的 Application services 和 Runtime callbacks。Session 选择、Timeline projection、Composer、Queue、Todo、审批、进程和用量展示属于 Presentation，不拥有执行状态。
+`investorch-agent` 启动 Textual 客户端。它与 Web 使用相同的 Application services 和 Runtime callbacks。Session 选择、Timeline projection、Composer、Queue、Todo、审批、进程和用量展示属于 Presentation，不拥有执行状态。
 
 ### Plain console
 
@@ -193,19 +199,21 @@ Delete 与 Clear 共用受保护的递归 Spawn 删除、全节点 Runtime reser
 
 ## 回测
 
-`run_backtest` 验证 Workspace 相对 RQAlpha 策略，捕获一份不可变配置快照，执行日频股票回测，并在配置的 Workspace 目录中写入可复现元数据和 analyser artifacts。
+`run_backtest` 获得 SDK 审批后转交 Core，Core 验证 Workspace 相对 RQAlpha 策略，捕获一份不可变配置快照，执行日频股票回测，并在配置的 Workspace 目录中写入可复现元数据和 analyser artifacts。
 
 AppConfig 提供执行默认值。类型化 `parameters` 参数可为单次调用覆盖 T+1、分红与税费、价格校验、撮合、交易限制、滑点和交易成本。null 或省略字段继承默认值，明确的 false 和零按覆盖值生效。Tool 解析出一份不可变的有效参数，不修改 AppConfig；返回的 `runtime` 与 `request.json.runtime` 记录同一组值。初始资金与基准仍是独立参数。数据源选择、路径和检查数量限制保留在应用配置中，其中数据源选择也决定启动时的能力组合。单次研究假设通过 Tool 参数表达，修改后续默认值才进入配置流程。
 
-默认数据路径是原生 RQAlpha bundle。当 `backtest.use_cnequity=true` 且已安装可选依赖时，RQAlpha 通过配置字符串加载 `investorch_harness.backtest.rqalpha_mod`，以 CNEquity 日线和复权因子覆盖数据，同时保留 RQAlpha market semantics。
+默认数据路径是原生 RQAlpha bundle。当 `backtest.use_cnequity=true` 且已安装可选依赖时，RQAlpha 通过配置字符串加载 `investorch.backtest.rqalpha_mod`，以 CNEquity 日线和复权因子覆盖数据，同时保留 RQAlpha market semantics。
 
-CNEquity 是可选且由用户运维的后端。`investorch-agent data` 把参数传给其 CLI，Application 也可以组合其只读 stdio MCP server。Ingestion、repair、retry、locking 与 recovery 由 CNEquity 自身负责。
+CNEquity 是可选且由用户运维的后端。`investorch data` 把参数传给其 CLI，Application 也可以组合其只读 stdio MCP server。Ingestion、repair、retry、locking 与 recovery 由 CNEquity 自身负责。
 
 ## 持久化
 
 配置 root 下的持久化状态按职责分开：
 
-- `<root>/investorch.toml`：本地 overrides 与 secrets；
+- `<root>/core.toml` 保存业务设置，含 `paths.workspace`、`paths.state`、回测和账本策略。
+- `<root>/investorch.toml` 保存模型、授权、审批和其他宿主设置。
+- `<state>/harness.json` 标记已绑定的宿主。`workspace-exclusions.json` 由 Core 记录宿主保留的自定义后台目录。
 - `<root>/mcp.toml`：MCP registry；
 - `<root>/workspace/`：用户拥有的 Workspace 与生成 artifacts；
 - `<state>/sessions.db`：Agents SDK continuation 与 Application Session metadata；
@@ -219,7 +227,7 @@ SQLite continuation 是 model state，可以被压缩；JSONL Journal 是 replay
 
 ## 配置
 
-`config_schema.AppConfigSchema` 是字段类型、默认值、约束、敏感属性和生命周期（`hot`、`restart_required`、`immutable`）的唯一权威。`AppConfig` 合并 Schema defaults、Local TOML overrides 与允许的临时配置变化；运行时不再读取随包默认 TOML。`paths.root` 默认 `~/.investorch`，可通过程序化 bootstrap 注入，Local TOML 不能重定向自身 Root。
+`config_schema.AppConfigSchema` 组合 Core 公开的业务模型与宿主字段。`AppConfig` 提供合成视图，根据键将持久设置路由到唯一文件。跨文件请求在写入前被拒绝。临时覆盖仅作用于当前进程。下次读取操作快照时同步 Core 热设置，路径和数据源等待重启。根目录默认 `~/.investorch`，配置文件不能重定向根目录。
 
 `AppConfig` 提供有效/已保存公开视图、readiness、JSON Schema、原子批量修改、通过移除覆盖实现的 reset，以及独立 snapshot。完整候选通过验证后才写盘，保留注释与相邻设置；原子替换与小范围写锁保护落盘，检测到外部修改时拒绝旧视图覆盖。需要重启的修改保存为下次启动值。AppConfig 不识别调用者或执行授权策略：Agent Tool 在边界拒绝修改 `models.*`、`agents.*`、`secrets.*`、`auth.*` 和 `permission.*`，用户直接操作则由 HTTP 边界保护。
 
@@ -276,7 +284,7 @@ ApplicationHost 在启动时固定 enabled catalog 与可加载名称。`load_sk
 | System `/api/system`、`doctor`、`upgrade check` | 共享只读诊断，不调用 Provider、连接 MCP、初始化或迁移。 |
 | 离线 Backup Create / Verify | 快照与 manifest 验证；默认排除包含原始凭据的配置。 |
 
-Portfolio 迁移仍由现有模块负责，保留 schema v6 与旧 live 状态显式退役规则；管理层报告所需行动而不自行迁移。恢复由用户在停止应用后向独立 Root 执行，没有通用 Restore CLI 或自动回滚。详见[升级说明](Upgrade.zh-CN.md)和[备份与恢复](Backup_and_Recovery.zh-CN.md)。
+组合库迁移由 Core 管理，Session 迁移由 Harness 管理。`investorch-agent backup restore` 校验后恢复到独立空目录。详见[升级说明](Upgrade.zh-CN.md)和[备份与恢复](Backup_and_Recovery.zh-CN.md)。
 
 ## 对话图片内容
 
