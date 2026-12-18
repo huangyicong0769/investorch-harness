@@ -8,7 +8,7 @@ from tests.support.portfolio_migration import load_legacy_portfolio_fixture, por
 
 def _cli(db, *args):
     return subprocess.run(
-        [sys.executable, "-m", "investorch", "migrate", "portfolio", "--database", str(db), *args],
+        [sys.executable, "-m", "investorch_harness", "migrate", "portfolio", "--database", str(db), *args],
         capture_output=True,
         text=True,
         timeout=15,

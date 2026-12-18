@@ -7,9 +7,9 @@ import pytest
 from agents import ModelSettings, Usage
 from agents.testing import ModelStep, ScriptedModel, assistant_message, function_call
 
-from investorch.application import ApplicationCallbacks, open_application_host
-from investorch.presentation import serialize_session_presentation_state
-from investorch.storage import set_session_title
+from investorch_harness.application import ApplicationCallbacks, open_application_host
+from investorch_harness.presentation import serialize_session_presentation_state
+from investorch_harness.storage import set_session_title
 from tests.support.config import make_test_config
 from tests.support.model_connections import install_host_models
 from tests.support.runtime import run_options

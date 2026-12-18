@@ -6,14 +6,14 @@ import pytest
 from agents import ModelSettings
 from agents.testing import ModelStep, ScriptedModel, assistant_message, function_call
 
-from investorch.application import ApplicationCallbacks, open_application_host
-from investorch.application.messaging import send_message
-from investorch.application.session_queries import read_session
-from investorch.images import ImageContent
-from investorch.inputs import UserInput
-from investorch.output import ToolOutput
-from investorch.runtime import RunDefaults
-from investorch.storage import create_session, set_session_title
+from investorch_harness.application import ApplicationCallbacks, open_application_host
+from investorch_harness.application.messaging import send_message
+from investorch_harness.application.session_queries import read_session
+from investorch_harness.images import ImageContent
+from investorch_harness.inputs import UserInput
+from investorch_harness.output import ToolOutput
+from investorch_harness.runtime import RunDefaults
+from investorch_harness.storage import create_session, set_session_title
 from tests.support.config import make_test_config
 from tests.support.model_connections import install_host_models
 from tests.support.runtime import run_options
@@ -322,7 +322,7 @@ async def test_approved_image_reference_reaches_recipient_sdk_and_does_not_appro
     async def manual(request, _reason):
         approvals.append(request)
         if request.session_id == "b":
-            from investorch.application.review_context import ReviewContext
+            from investorch_harness.application.review_context import ReviewContext
 
             permission_evidence.append(await ReviewContext(config=config).prepare("b", request.instruction_head_seq))
         return request.session_id == "a"

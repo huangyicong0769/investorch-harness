@@ -1,3 +1,5 @@
+> **Internal extraction build. Do not release or install over a user instance.**
+
 # InvestOrch Agent
 
 [简体中文](README.zh-CN.md)
@@ -40,7 +42,7 @@ Install InvestOrch Agent as a uv-managed tool:
 
 ```bash
 uv tool install --python 3.12 investorch
-investorch web
+investorch-agent web
 ```
 
 The installed command is `investorch`. For an existing installation, follow the backup and preflight steps before replacing it. The guide covers manual conversion for legacy `[models.<role>]` configuration. [Upgrade](docs/Upgrade.md)
@@ -50,7 +52,7 @@ The installed command is `investorch`. For an existing installation, follow the 
 Clone the default branch and install its locked dependencies.
 
 ```bash
-git clone https://github.com/huangyicong0769/investorch-agent.git
+git clone https://github.com/huangyicong0769/investorch-harness.git
 cd investorch-agent
 uv sync --locked --python 3.12
 ```
@@ -59,7 +61,7 @@ The examples below use `uv run --locked investorch`. For a tool installation, om
 
 ### Release wheel
 
-Download the wheel and `SHA256SUMS` into the same directory from the [latest GitHub release](https://github.com/huangyicong0769/investorch-agent/releases/latest).
+Download the wheel and `SHA256SUMS` into the same directory from the [latest GitHub release](https://github.com/huangyicong0769/investorch-harness/releases/latest).
 
 Replace `X.Y.Z` with the version in the downloaded filename and run the checksum command for your platform.
 
@@ -85,7 +87,7 @@ A wheel includes the production Web bundle and needs no Node.js runtime. To buil
 Start Web:
 
 ```bash
-uv run --locked investorch web
+uv run --locked investorch-agent web
 ```
 
 Open <http://127.0.0.1:1334> and complete Setup. Add an API-key connection or choose **Continue with ChatGPT**, then select the initial Agent models. ChatGPT-only setups need no API key. You can test the connection before opening Chats; later changes are available in Settings.
@@ -94,7 +96,7 @@ After setup, start the TUI or diagnostic plain console:
 
 ```bash
 uv run --locked investorch
-uv run --locked investorch --plain
+uv run --locked investorch-agent --plain
 ```
 
 ## Frontend development
@@ -115,7 +117,7 @@ npm run lint
 npm run build
 ```
 
-`npm run build` replaces the committed production bundle in `src/investorch/web/static`. Node.js is not required to run an already built wheel.
+`npm run build` replaces the committed production bundle in `src/investorch_harness/web/static`. Node.js is not required to run an already built wheel.
 
 ## Verification and packaging
 

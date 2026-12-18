@@ -9,8 +9,8 @@ InvestOrch 可以创建本地 ZIP 备份并校验完整性。恢复需要手动�
 先停止 Web、TUI、plain 客户端，以及其他会写入 Root 或 Workspace 的进程，直到备份结束。系统提供 `lsof` 时，命令会检查可写文件占用；检查不完整时会提示。这项检查不会冻结其他进程。
 
 ```sh
-investorch backup create --output /root之外的已有目录/investorch-backup.zip
-investorch backup verify /root之外的已有目录/investorch-backup.zip
+investorch-agent backup create --output /root之外的已有目录/investorch-backup.zip
+investorch-agent backup verify /root之外的已有目录/investorch-backup.zip
 ```
 
 输出目录必须已存在，目标不能位于 Root 内，也不能覆盖已有文件。只有校验通过后才生成最终归档；POSIX 文件权限为 `0600`。
@@ -18,7 +18,7 @@ investorch backup verify /root之外的已有目录/investorch-backup.zip
 可以指定独立 Root，或排除配置中的回测产物目录：
 
 ```sh
-investorch backup create --root /path/to/root --output /path/to/backup.zip --exclude-artifacts
+investorch-agent backup create --root /path/to/root --output /path/to/backup.zip --exclude-artifacts
 ```
 
 从源码仓库运行时，在命令前加 `uv run --locked`。
@@ -32,7 +32,7 @@ investorch backup create --root /path/to/root --output /path/to/backup.zip --exc
 Workspace 和 Journal 本身也可能含私人信息或凭据。**所有备份均未加密**，默认备份也应妥善保管。明确需要原始 Local TOML 和 MCP 配置时使用：
 
 ```sh
-investorch backup create --output /path/to/private-backup.zip --include-sensitive-config
+investorch-agent backup create --output /path/to/private-backup.zip --include-sensitive-config
 ```
 
 Manifest 会标记敏感配置已包含。命令不会上传归档。
@@ -44,8 +44,8 @@ Manifest 会标记敏感配置已包含。命令不会上传归档。
 3. 使用[英文版中的完整恢复脚本](Backup_and_Recovery.md#restore-into-an-empty-root)，传入归档和新 Root。脚本使用 Manifest 内的实际相对路径，保留自定义 `paths.state` / `paths.workspace` 布局，不假设固定目录名。然后执行：
 
 ```sh
-investorch doctor --root /path/to/new-root --json
-investorch upgrade check --root /path/to/new-root --json
+investorch-agent doctor --root /path/to/new-root --json
+investorch-agent upgrade check --root /path/to/new-root --json
 ```
 
 4. 核对 Session ID/标题和 Journal、Portfolio ID/账本序号、Skill enabled 状态，以及重要 Workspace 文件哈希。恢复文件默认仅当前用户可读写；需直接执行的脚本应补回执行权限。

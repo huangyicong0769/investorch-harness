@@ -8,13 +8,13 @@ from contextlib import closing
 import httpx2
 from openai import AsyncOpenAI
 
-from investorch.agents.prompts import MAIN_AGENT_INSTRUCTIONS
-from investorch.application import open_application_host
-from investorch.commands.handlers import dispatch_command
-from investorch.commands.parser import parse_command
-from investorch.config import load_config
-from investorch.journal import read_session_journal
-from investorch.llm.clients import ModelConnectionClients
+from investorch_harness.agents.prompts import MAIN_AGENT_INSTRUCTIONS
+from investorch_harness.application import open_application_host
+from investorch_harness.commands.handlers import dispatch_command
+from investorch_harness.commands.parser import parse_command
+from investorch_harness.config import load_config
+from investorch_harness.journal import read_session_journal
+from investorch_harness.llm.clients import ModelConnectionClients
 from tests.support.config import make_test_config
 from tests.support.runtime import run_options
 
@@ -105,7 +105,7 @@ async def test_main_chatgpt_web_search_uses_session_switch_and_records_sources(t
     async def approve(*_):
         return True
 
-    monkeypatch.setattr("investorch.application.host.ModelConnectionClients", clients)
+    monkeypatch.setattr("investorch_harness.application.host.ModelConnectionClients", clients)
     async with open_application_host(config, manual_approval_handler=approve, enable_activity=False) as host:
         session_id = host.initial_session_id
         assert session_id is not None
@@ -190,7 +190,7 @@ async def test_main_replays_reasoning_from_the_selected_connection_after_switche
     def reasoning_sent() -> list[str]:
         return [item["encrypted_content"] for item in requests[-1]["input"] if item.get("type") == "reasoning"]
 
-    monkeypatch.setattr("investorch.application.host.ModelConnectionClients", clients)
+    monkeypatch.setattr("investorch_harness.application.host.ModelConnectionClients", clients)
     async with open_application_host(config, manual_approval_handler=approve, enable_activity=False) as host:
         session_id = host.initial_session_id
         assert session_id is not None

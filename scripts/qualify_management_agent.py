@@ -24,8 +24,8 @@ from typing import Any
 import httpx
 from agents import set_tracing_disabled
 
-from investorch.config import REQUIRED_AGENT_ROLES, load_config
-from investorch.web.server import create_web_app
+from investorch_harness.config import REQUIRED_AGENT_ROLES, load_config
+from investorch_harness.web.server import create_web_app
 
 SKILL_NAME = "qualification-greeting"
 CANDIDATE = f".skill-staging/{SKILL_NAME}"

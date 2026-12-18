@@ -25,9 +25,9 @@ from pathlib import Path
 import tomlkit
 from agents import set_tracing_disabled
 
-from investorch.config import AppConfig
-from investorch.config_schema import REQUIRED_AGENT_ROLES
-from investorch.initializer import initialize
+from investorch_harness.config import AppConfig
+from investorch_harness.config_schema import REQUIRED_AGENT_ROLES
+from investorch_harness.initializer import initialize
 
 
 def make_config(root: Path) -> AppConfig:
@@ -51,7 +51,7 @@ def qualify_terminal(config: AppConfig, evidence: Path, *, plain: bool) -> dict:
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0))
     env = dict(os.environ, HOME=str(config.root.parent), TERM="xterm-256color", NO_PROXY="127.0.0.1,localhost")
-    command = [sys.executable, "-m", "investorch", *(["--plain"] if plain else [])]
+    command = [sys.executable, "-m", "investorch_harness", *(["--plain"] if plain else [])]
     process = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave, env=env, start_new_session=True)
     os.close(slave)
     output = bytearray()
@@ -122,7 +122,7 @@ def main() -> int:
         "status": "running",
         "evidence_dir": str(evidence),
         "platform": sys.platform,
-        "versions": {name: version(name) for name in ("investorch", "openai-agents", "textual")},
+        "versions": {name: version(name) for name in ("investorch-harness", "openai-agents", "textual")},
         "checks": {},
     }
     try:
@@ -131,7 +131,7 @@ def main() -> int:
         if options.check_cnequity:
             report["versions"]["cnequity"] = version("cnequity")
             cli = subprocess.run(
-                [sys.executable, "-m", "investorch", "data", "--version"],
+                [sys.executable, "-m", "investorch_harness", "data", "--version"],
                 env={**os.environ, "HOME": str(root.parent)},
                 capture_output=True,
                 text=True,

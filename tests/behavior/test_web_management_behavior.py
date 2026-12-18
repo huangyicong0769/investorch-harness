@@ -3,8 +3,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from investorch.config import REQUIRED_AGENT_ROLES, load_config
-from investorch.web.server import create_web_app
+from investorch_harness.config import REQUIRED_AGENT_ROLES, load_config
+from investorch_harness.web.server import create_web_app
 from tests.support.web import open_test_web
 
 
@@ -113,7 +113,7 @@ async def test_empty_root_setup_unlocks_sessions_and_repeated_completion_preserv
 
 
 async def test_corrupt_database_enters_recovery_without_initializing_other_state(tmp_path: Path) -> None:
-    from investorch.storage import init_session_metadata
+    from investorch_harness.storage import init_session_metadata
 
     root = tmp_path / "root"
     (root / "state").mkdir(parents=True)
@@ -136,9 +136,9 @@ async def test_corrupt_database_enters_recovery_without_initializing_other_state
 
 @pytest.mark.parametrize("evidence", ["sessions", "portfolio", "journal", "registry"])
 async def test_missing_existing_database_requires_recovery_without_writes(tmp_path: Path, evidence: str) -> None:
-    from investorch.diagnostics import doctor_checks
-    from investorch.portfolio import init_portfolio_storage
-    from investorch.storage import init_session_metadata
+    from investorch_harness.diagnostics import doctor_checks
+    from investorch_harness.portfolio import init_portfolio_storage
+    from investorch_harness.storage import init_session_metadata
 
     root = tmp_path / "root"
     config = load_config(root=root)

@@ -20,11 +20,11 @@ from pathlib import Path
 import tomlkit
 from package_smoke import request, running_web
 
-from investorch.application.skills import SkillOperations
-from investorch.config import REQUIRED_AGENT_ROLES, load_config
-from investorch.initializer import initialize
-from investorch.portfolio import init_portfolio_storage, list_ledger_entries, list_portfolios
-from investorch.storage import create_session, get_session, init_session_metadata, set_session_title
+from investorch_harness.application.skills import SkillOperations
+from investorch_harness.config import REQUIRED_AGENT_ROLES, load_config
+from investorch_harness.initializer import initialize
+from investorch_harness.portfolio import init_portfolio_storage, list_ledger_entries, list_portfolios
+from investorch_harness.storage import create_session, get_session, init_session_metadata, set_session_title
 
 PROJECT = Path(__file__).resolve().parents[1]
 FIXTURES = PROJECT / "tests/behavior/fixtures"
@@ -85,7 +85,7 @@ def sql_economics(path: Path) -> dict:
 
 
 def main() -> None:
-    executable = shutil.which("investorch")
+    executable = shutil.which("investorch-agent")
     assert executable
 
     def cli(home: Path, *args: str, expected_codes: tuple[int, ...] = (0,)) -> dict:

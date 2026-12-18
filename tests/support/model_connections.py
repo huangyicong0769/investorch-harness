@@ -5,7 +5,7 @@ from collections.abc import Callable
 from agents import Model, ModelSettings
 from pytest import MonkeyPatch
 
-from investorch.config import AgentModelConfig, AppConfig
+from investorch_harness.config import AgentModelConfig, AppConfig
 
 
 def install_host_models(
@@ -24,4 +24,4 @@ def install_host_models(
         async def close(self) -> None:
             pass
 
-    monkeypatch.setattr("investorch.application.host.ModelConnectionClients", ControlledConnections)
+    monkeypatch.setattr("investorch_harness.application.host.ModelConnectionClients", ControlledConnections)

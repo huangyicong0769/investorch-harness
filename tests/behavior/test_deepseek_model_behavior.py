@@ -8,11 +8,11 @@ import httpx2
 import pytest
 from openai import AsyncOpenAI
 
-from investorch.application import ApplicationCallbacks, open_application_host
-from investorch.journal import read_session_journal
-from investorch.llm.clients import ModelConnectionClients
-from investorch.llm.deepseek import DeepSeekResponseError
-from investorch.storage import get_session_title
+from investorch_harness.application import ApplicationCallbacks, open_application_host
+from investorch_harness.journal import read_session_journal
+from investorch_harness.llm.clients import ModelConnectionClients
+from investorch_harness.llm.deepseek import DeepSeekResponseError
+from investorch_harness.storage import get_session_title
 from tests.support.config import make_test_config
 from tests.support.runtime import run_options
 
@@ -74,7 +74,7 @@ def install_deepseek_http(monkeypatch, handle):
             ),
         )
 
-    monkeypatch.setattr("investorch.application.host.ModelConnectionClients", clients)
+    monkeypatch.setattr("investorch_harness.application.host.ModelConnectionClients", clients)
 
 
 async def approve(*_):

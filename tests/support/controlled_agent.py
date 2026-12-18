@@ -3,9 +3,9 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass, field
 
-from investorch.agents import AgentRunResult, CompactionResult, TokenUsage
-from investorch.inputs import UserInput
-from investorch.output import AssistantMessage
+from investorch_harness.agents import AgentRunResult, CompactionResult, TokenUsage
+from investorch_harness.inputs import UserInput
+from investorch_harness.output import AssistantMessage
 
 
 @dataclass(slots=True)

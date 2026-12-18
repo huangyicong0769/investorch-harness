@@ -5,15 +5,15 @@ import sys
 
 import pytest
 
-from investorch.config import load_config
-from investorch.initializer import initialize
+from investorch_harness.config import load_config
+from investorch_harness.initializer import initialize
 
 
 def run_cli(tmp_path, *arguments):
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
     return subprocess.run(
-        [sys.executable, "-m", "investorch", *arguments],
+        [sys.executable, "-m", "investorch_harness", *arguments],
         env={**os.environ, "HOME": str(home)},
         capture_output=True,
         text=True,
@@ -65,4 +65,4 @@ def test_plain_incomplete_existing_configuration_points_to_web_setup(tmp_path):
     initialize(load_config(root))
     result = run_cli(tmp_path, "--plain")
     assert result.returncode == 0, result.stderr
-    assert "investorch web" in result.stdout
+    assert "investorch-agent web" in result.stdout

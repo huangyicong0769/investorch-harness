@@ -274,7 +274,7 @@ function StartupGate() {
     <p className="mt-4 rounded-xl border border-border bg-card p-5 text-sm leading-6">{state.data.error ?? 'Existing configuration or storage requires repair before InvestOrch can start.'}</p>
     <p className="mt-4 text-sm text-muted-foreground">Review local diagnostics for the repair steps. Keep your existing files and make an offline backup before making changes.</p>
     <div className="mt-8 flex flex-wrap gap-3"><Button asChild><Link to="/system">Open System Status</Link></Button><Button onClick={() => void state.refetch()} type="button" variant="outline">Check again</Button></div>
-    <p className="mt-6 text-sm text-muted-foreground">Offline checks: <code>investorch doctor</code> · <code>investorch upgrade check</code></p>
+    <p className="mt-6 text-sm text-muted-foreground">Offline checks: <code>investorch-agent doctor</code> · <code>investorch-agent upgrade check</code></p>
   </div>
   if (location.pathname !== '/setup') return <Navigate replace to="/setup" />
   return <SetupPage startupError={state.data.error} />

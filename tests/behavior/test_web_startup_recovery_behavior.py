@@ -3,7 +3,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from investorch.web.server import create_web_app
+from investorch_harness.web.server import create_web_app
 from tests.support.config import make_test_config
 
 
@@ -46,8 +46,8 @@ async def test_skill_startup_failure_enters_recovery_without_reopening_model_set
 
 @pytest.mark.parametrize("warning", ["builtin_drift", "invalid_custom"])
 async def test_nonblocking_skill_warnings_do_not_prevent_ready(tmp_path: Path, warning: str) -> None:
-    from investorch.skills.domain import SkillRegistration, SkillSource
-    from investorch.skills.registry import read_registry, write_registry
+    from investorch_harness.skills.domain import SkillRegistration, SkillSource
+    from investorch_harness.skills.registry import read_registry, write_registry
 
     config = make_test_config(tmp_path)
     if warning == "builtin_drift":

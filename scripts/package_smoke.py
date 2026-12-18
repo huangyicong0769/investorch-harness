@@ -14,10 +14,10 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
-import investorch
-from investorch.config import load_config
-from investorch.skills.validation import validate_skill
-from investorch.web.assets import STATIC_DIR
+import investorch_harness
+from investorch_harness.config import load_config
+from investorch_harness.skills.validation import validate_skill
+from investorch_harness.web.assets import STATIC_DIR
 
 BUILTIN_SKILLS = (
     "investorch-configuration",
@@ -109,11 +109,11 @@ def main() -> None:
         help="Validate an explicit CNEquity extra installation; core installs must omit CNEquity by default.",
     )
     options = parser.parse_args()
-    package_file = Path(investorch.__file__ or "").resolve()
-    package_distribution = distribution("investorch")
-    installed_package = Path(package_distribution.locate_file("investorch")).resolve()
+    package_file = Path(investorch_harness.__file__ or "").resolve()
+    package_distribution = distribution("investorch-harness")
+    installed_package = Path(package_distribution.locate_file("investorch_harness")).resolve()
     assert package_file.parent == installed_package
-    assert package_distribution.metadata["Name"] == "investorch"
+    assert package_distribution.metadata["Name"] == "investorch-harness"
     assert package_distribution.metadata["Author"] == "InvestOrch contributors"
     assert package_distribution.metadata["License-Expression"] == "Apache-2.0"
     assert set(package_distribution.metadata.get_all("License-File") or []) == {
@@ -123,13 +123,13 @@ def main() -> None:
     }
     project_urls = dict(value.split(", ", 1) for value in package_distribution.metadata.get_all("Project-URL") or [])
     assert project_urls == {
-        "Documentation": "https://github.com/huangyicong0769/investorch-agent#readme",
-        "Homepage": "https://github.com/huangyicong0769/investorch-agent",
-        "Issues": "https://github.com/huangyicong0769/investorch-agent/issues",
-        "Repository": "https://github.com/huangyicong0769/investorch-agent.git",
+        "Documentation": "https://github.com/huangyicong0769/investorch-harness#readme",
+        "Homepage": "https://github.com/huangyicong0769/investorch-harness",
+        "Issues": "https://github.com/huangyicong0769/investorch-harness/issues",
+        "Repository": "https://github.com/huangyicong0769/investorch-harness.git",
     }
     assert {entry.name for entry in package_distribution.entry_points if entry.group == "console_scripts"} == {
-        "investorch"
+        "investorch-agent"
     }
     cnequity_requirements = [
         requirement for requirement in package_distribution.requires or [] if requirement.lower().startswith("cnequity")
@@ -160,7 +160,7 @@ def main() -> None:
     assert any(path.is_file() for path in (STATIC_DIR / "assets").iterdir())
     assert (STATIC_DIR / "THIRD_PARTY_LICENSES.txt").is_file()
 
-    executable = shutil.which("investorch")
+    executable = shutil.which("investorch-agent")
     assert executable is not None
     _run([executable, "--help"])
     _run([executable, "web", "--help"])

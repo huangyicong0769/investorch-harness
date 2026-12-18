@@ -101,9 +101,9 @@ function StorageSettings({ values }: { values: JsonObject }) {
       <div className="space-y-3 pb-5 text-sm leading-6 text-muted-foreground">
         <p>Directory changes require an offline migration. Updating a path does not move existing files.</p>
         <ol className="list-decimal space-y-3 pl-5 [&_code]:break-all [&_code]:text-xs">
-          <li>Stop all Web, terminal and console clients. Create a backup outside the data root with <code>investorch backup create --output /safe/path/backup.zip</code>, then run <code>investorch backup verify /safe/path/backup.zip</code>.</li>
+          <li>Stop all Web, terminal and console clients. Create a backup outside the data root with <code>investorch-agent backup create --output /safe/path/backup.zip</code>, then run <code>investorch-agent backup verify /safe/path/backup.zip</code>.</li>
           <li>Copy the state and working files to the intended locations, retaining the originals. Update <code>paths.state</code> and <code>paths.workspace</code> in <code>investorch.toml</code> while the application is stopped. The root is selected at startup.</li>
-          <li>Run <code>investorch doctor --root /path/to/root</code> before restarting. Verify your Sessions, Portfolios and Skills before removing the originals.</li>
+          <li>Run <code>investorch-agent doctor --root /path/to/root</code> before restarting. Verify your Sessions, Portfolios and Skills before removing the originals.</li>
         </ol>
       </div>
     </details>

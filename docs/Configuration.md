@@ -147,7 +147,7 @@ Main can use native **Web search** when the selected ChatGPT model and account s
 
 ## Setup and Settings
 
-1. Open `investorch web`. In **Model Connections**, add a connection and save it. Setup runs before the Agent Host starts.
+1. Open `investorch-agent web`. In **Model Connections**, add a connection and save it. Setup runs before the Agent Host starts.
 2. For an API connection, paste the key into the masked **API key** field on the connection card. To choose a different secret name for Local TOML, expand **Advanced key settings**. For ChatGPT, select **Continue with ChatGPT** and authorize plan usage in the browser. Cancelling retains existing authorization. Reauthorize when the account lacks plan access or its authorization has expired or been revoked.
 3. Select the model and window under **Agent Defaults**. **Copy Main settings to auxiliary roles** is optional; review each role's effort afterward.
 4. **Test saved connection** makes one short request and can consume API or plan usage. **Save and open InvestOrch** starts the same Host after readiness validation.
@@ -215,4 +215,4 @@ preview returned by each backtest tool call. It hot-applies to the next call; `p
 omitted preview text. The complete run log remains in `artifacts.execution_log`, and the same diagnostics
 are saved in `artifacts.diagnostics`. Failed runs retain their inputs and log paths in error feedback.
 
-Doctor and upgrade checks are offline. They validate structure and credential presence, not current token validity or a successful model request. Managed Skill updates still require explicit `investorch --update` followed by restart.
+Doctor and upgrade checks are offline. They validate structure and credential presence, not current token validity or a successful model request. Managed Skill updates still require explicit `investorch-agent --update` followed by restart.

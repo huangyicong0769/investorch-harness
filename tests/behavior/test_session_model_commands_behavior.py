@@ -8,14 +8,14 @@ async def test_plain_app_recovers_from_missing_connection_and_safe_model_failure
     from agents import ModelSettings
     from agents.testing import ModelStep, ScriptedModel, assistant_message
 
-    from investorch.agents import ContextBudgetError
-    from investorch.app import run_app
-    from investorch.journal.reader import read_session_journal
-    from investorch.llm.models import ChatGPTInferenceError
-    from investorch.llm.oauth import ChatGPTAuthError
-    from investorch.storage import list_sessions, set_session_title
-    from investorch.storage.sessions import set_session_model
-    from investorch.ui import ConsoleUI
+    from investorch_harness.agents import ContextBudgetError
+    from investorch_harness.app import run_app
+    from investorch_harness.journal.reader import read_session_journal
+    from investorch_harness.llm.models import ChatGPTInferenceError
+    from investorch_harness.llm.oauth import ChatGPTAuthError
+    from investorch_harness.storage import list_sessions, set_session_title
+    from investorch_harness.storage.sessions import set_session_model
+    from investorch_harness.ui import ConsoleUI
     from tests.support.config import make_test_config
     from tests.support.model_connections import install_host_models
 
@@ -62,9 +62,9 @@ async def test_plain_app_recovers_from_missing_connection_and_safe_model_failure
         def write(self, text):
             output.append(text)
 
-    monkeypatch.setattr("investorch.app.ConsoleUI", Terminal)
-    monkeypatch.setattr("investorch.app.load_config", lambda: config)
-    monkeypatch.setattr("investorch.app.configure_logging", lambda _: None)
+    monkeypatch.setattr("investorch_harness.app.ConsoleUI", Terminal)
+    monkeypatch.setattr("investorch_harness.app.load_config", lambda: config)
+    monkeypatch.setattr("investorch_harness.app.configure_logging", lambda _: None)
     await run_app(plain=True)
     assert sum("missing" in text for text in output) == 2
     guidance = {"auth": "Sign in to ChatGPT again.", "quota": "Manage Usage", "budget": "larger window"}[failure]

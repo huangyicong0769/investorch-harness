@@ -52,7 +52,7 @@ The SDK's `MCPServerManager` owns connection failure isolation and supplies star
 
 ### Web
 
-`investorch web` runs a FastAPI application on `127.0.0.1`. The server provides REST operations for session and interaction state, paged journal history, defaults, queue, compaction, and approvals. A WebSocket transports live application events. The React frontend consumes these application contracts and uses the Web configuration returned by bootstrap as its source of UI defaults.
+`investorch-agent web` runs a FastAPI application on `127.0.0.1`. The server provides REST operations for session and interaction state, paged journal history, defaults, queue, compaction, and approvals. A WebSocket transports live application events. The React frontend consumes these application contracts and uses the Web configuration returned by bootstrap as its source of UI defaults.
 
 Management routes add `/skills`, `/skills/:name`, `/settings`, `/system`, and `/setup`. Fresh configurations can serve Setup and read-only diagnosis before an Agent Host exists. Setup saves model fields and credentials through AppConfig, may test a model with an explicit small request, then starts the Host. Invalid existing configuration or incompatible storage enters recovery instead of being reinitialized.
 
@@ -64,7 +64,7 @@ Management routes add `/skills`, `/skills/:name`, `/settings`, `/system`, and `/
 
 ### Plain console
 
-`investorch --plain` runs a sequential diagnostic client. It renders raw output and uses inline approval. It does not offer the concurrent interaction surface of Web or TUI and does not run the Activity Agent.
+`investorch-agent --plain` runs a sequential diagnostic client. It renders raw output and uses inline approval. It does not offer the concurrent interaction surface of Web or TUI and does not run the Activity Agent.
 
 `presentation.py` provides the transport-neutral JSON-safe projections shared by live Web events and persisted journal history.
 
@@ -203,9 +203,9 @@ All Sessions share the same workspace. Concurrent Runs can therefore target the 
 
 AppConfig supplies execution defaults. The typed `parameters` argument overrides T+1, dividend and tax handling, price validation, matching, trading limits, slippage and transaction costs for one invocation. Null or omitted fields inherit defaults; explicit false and zero override them. The tool resolves one immutable effective parameter set without updating AppConfig, returns it as `runtime`, and records the same values in `request.json.runtime`. Initial cash and benchmark remain separate arguments. Source selection, paths and inspection limits remain application configuration; source selection also governs startup capabilities. Single-run assumptions use tool parameters; changing future application defaults uses the configuration workflow.
 
-The default data path is a native RQAlpha bundle. When `backtest.use_cnequity=true` and the optional dependency is installed, RQAlpha loads `investorch.backtest.rqalpha_mod` by configuration string and overlays CNEquity daily bars and adjustment factors while retaining RQAlpha market semantics.
+The default data path is a native RQAlpha bundle. When `backtest.use_cnequity=true` and the optional dependency is installed, RQAlpha loads `investorch_harness.backtest.rqalpha_mod` by configuration string and overlays CNEquity daily bars and adjustment factors while retaining RQAlpha market semantics.
 
-CNEquity is optional and user-operated. `investorch data` passes arguments to its CLI, and the application may compose its read-only stdio MCP server. CNEquity itself owns ingestion, repair, retry, locking, and recovery.
+CNEquity is optional and user-operated. `investorch-agent data` passes arguments to its CLI, and the application may compose its read-only stdio MCP server. CNEquity itself owns ingestion, repair, retry, locking, and recovery.
 
 ## Persistence
 
@@ -268,7 +268,7 @@ The application host freezes the enabled catalog and loadable names at startup. 
 
 Non-built-in installation validates then independently reviews the current candidate using the Permission model configuration, with no reviewer tools. PASS proceeds through normal approval, WARN requires manual approval, and BLOCK cannot install. Dedicated mutation tools change durable behavior; installed built-ins cannot be removed or Agent-replaced. Fork to customize.
 
-`investorch --update` explicitly replaces managed built-ins from the package and preserves enabled state without model calls or Portfolio initialization. Doctor/System Status compare installed and packaged content and report differences; differences are not permission to replace files automatically. Normal startup does not update content. Invalid/missing built-ins fail startup with update/reinstall guidance; invalid/missing custom Skills are excluded and remain inspectable. `MEMORY.md` is created only if absent; existing user files are retained.
+`investorch-agent --update` explicitly replaces managed built-ins from the package and preserves enabled state without model calls or Portfolio initialization. Doctor/System Status compare installed and packaged content and report differences; differences are not permission to replace files automatically. Normal startup does not update content. Invalid/missing built-ins fail startup with update/reinstall guidance; invalid/missing custom Skills are excluded and remain inspectable. `MEMORY.md` is created only if absent; existing user files are retained.
 
 ## Management and recovery responsibilities
 

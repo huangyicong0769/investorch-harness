@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from investorch.config import load_config
+from investorch_harness.config import load_config
 from tests.support.web import open_test_web
 
 

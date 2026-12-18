@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from investorch.mcp import (
+from investorch_harness.mcp import (
     configure_mcp_server_config,
     read_mcp_server_configs,
 )

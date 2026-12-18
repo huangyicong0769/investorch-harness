@@ -1,7 +1,7 @@
 [project]
-name = "investorch"
-version = "0.3.3"
-description = "Local human-in-the-loop investment orchestration agent with Web, TUI, and plain-console clients."
+name = "investorch-harness"
+version = "0.1.0.dev1"
+description = "Experimental local InvestOrch Harness with Web, TUI, and plain-console clients."
 readme = "README.md"
 authors = [{ name = "InvestOrch contributors" }]
 license = "Apache-2.0"
@@ -38,10 +38,10 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/huangyicong0769/investorch-agent"
-Documentation = "https://github.com/huangyicong0769/investorch-agent#readme"
-Issues = "https://github.com/huangyicong0769/investorch-agent/issues"
-Repository = "https://github.com/huangyicong0769/investorch-agent.git"
+Homepage = "https://github.com/huangyicong0769/investorch-harness"
+Documentation = "https://github.com/huangyicong0769/investorch-harness#readme"
+Issues = "https://github.com/huangyicong0769/investorch-harness/issues"
+Repository = "https://github.com/huangyicong0769/investorch-harness.git"
 
 # [project.optional-dependencies]
 # cnequity = [
@@ -49,14 +49,14 @@ Repository = "https://github.com/huangyicong0769/investorch-agent.git"
 # ]
 
 [project.scripts]
-investorch = "investorch.__main__:entrypoint"
+investorch-agent = "investorch_harness.__main__:entrypoint"
 
 [build-system]
 requires = ["uv_build==0.13.5"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "investorch"
+module-name = "investorch_harness"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from investorch.web import setup_routes
+from investorch_harness.web import setup_routes
 from tests.support.web import open_test_web
 
 
@@ -44,7 +44,7 @@ async def test_saved_connection_probe_uses_selected_auth_and_a_completed_stream(
         assert credential == "personal"
         return "private-token"
 
-    from investorch.llm.oauth import ChatGPTAuth
+    from investorch_harness.llm.oauth import ChatGPTAuth
 
     monkeypatch.setattr(setup_routes, "AsyncOpenAI", Client)
     monkeypatch.setattr(ChatGPTAuth, "access_token", token)

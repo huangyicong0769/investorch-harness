@@ -8,22 +8,22 @@ from pathlib import Path
 import httpx
 from agents import Agent
 
-from investorch.application import (
+from investorch_harness.application import (
     ApplicationHost,
     ApprovalCoordinator,
     PortfolioOperations,
     PortfolioSessionWorkflows,
 )
-from investorch.application.presentation_state import SessionPresentationStore
-from investorch.application.sessions import SessionOperations
-from investorch.application.skill_sessions import SkillSessionWorkflows
-from investorch.application.skills import SkillOperations
-from investorch.context import AppState
-from investorch.llm.oauth import ChatGPTAuth
-from investorch.web.approvals import WebApprovalBroker
-from investorch.web.connections import WebConnectionHub
-from investorch.web.events import WebEventBridge
-from investorch.web.server import create_web_app
+from investorch_harness.application.presentation_state import SessionPresentationStore
+from investorch_harness.application.sessions import SessionOperations
+from investorch_harness.application.skill_sessions import SkillSessionWorkflows
+from investorch_harness.application.skills import SkillOperations
+from investorch_harness.context import AppState
+from investorch_harness.llm.oauth import ChatGPTAuth
+from investorch_harness.web.approvals import WebApprovalBroker
+from investorch_harness.web.connections import WebConnectionHub
+from investorch_harness.web.events import WebEventBridge
+from investorch_harness.web.server import create_web_app
 from tests.support.runtime import RuntimeHarness, make_runtime_harness
 
 

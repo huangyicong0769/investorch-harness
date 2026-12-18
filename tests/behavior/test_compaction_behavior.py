@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from agents import SQLiteSession
 
-from investorch.agents import ContextBudgetError
+from investorch_harness.agents import ContextBudgetError
 from tests.support.config import make_test_config
 
 
@@ -13,9 +13,9 @@ async def test_context_budget_failure_is_reported_once_without_exposing_input(tm
     from agents import ModelSettings
     from agents.testing import ScriptedModel
 
-    from investorch.application import ApplicationCallbacks, open_application_host
-    from investorch.journal.reader import read_session_journal
-    from investorch.output import AssistantMessage
+    from investorch_harness.application import ApplicationCallbacks, open_application_host
+    from investorch_harness.journal.reader import read_session_journal
+    from investorch_harness.output import AssistantMessage
     from tests.support.model_connections import install_host_models
     from tests.support.runtime import run_options
 
@@ -66,10 +66,10 @@ async def test_preflight_compact_usage_stays_with_its_session_when_the_run_does_
     from agents import ModelSettings, Usage
     from agents.testing import ModelStep, ScriptedModel, assistant_message
 
-    from investorch.application import ApplicationCallbacks, open_application_host
-    from investorch.journal.reader import read_session_journal
-    from investorch.presentation import serialize_run_ended
-    from investorch.storage import set_session_title
+    from investorch_harness.application import ApplicationCallbacks, open_application_host
+    from investorch_harness.journal.reader import read_session_journal
+    from investorch_harness.presentation import serialize_run_ended
+    from investorch_harness.storage import set_session_title
     from tests.support.model_connections import install_host_models
     from tests.support.runtime import run_options
 

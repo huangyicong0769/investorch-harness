@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from investorch.storage.sessions import get_session_model
+from investorch_harness.storage.sessions import get_session_model
 from tests.support.web import open_test_web
 
 

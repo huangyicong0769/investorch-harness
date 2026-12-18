@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from investorch.runtime import RunDefaults
+from investorch_harness.runtime import RunDefaults
 from tests.support.web import open_test_web
 
 

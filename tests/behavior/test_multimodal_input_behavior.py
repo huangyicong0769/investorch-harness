@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 from agents import SQLiteSession
 
-from investorch.agents.loop import user_input_to_response_item
-from investorch.images import ImageContent, serialize_images
-from investorch.inputs import UserInput
-from investorch.output import AssistantMessage, ToolOutput
+from investorch_harness.agents.loop import user_input_to_response_item
+from investorch_harness.images import ImageContent, serialize_images
+from investorch_harness.inputs import UserInput
+from investorch_harness.output import AssistantMessage, ToolOutput
 from tests.support.web import open_test_web
 
 IMAGE = ImageContent("data:image/png;base64,iVBORw0KGgo=", filename="chart.png", media_type="image/png")

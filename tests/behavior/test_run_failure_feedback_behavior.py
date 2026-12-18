@@ -7,10 +7,10 @@ from agents import ModelSettings
 from agents.testing import ModelStep, ScriptedModel
 from openai import APIConnectionError, BadRequestError
 
-from investorch.application import ApplicationCallbacks, open_application_host
-from investorch.journal import read_session_journal
-from investorch.presentation import serialize_run_ended
-from investorch.web.server import create_web_app
+from investorch_harness.application import ApplicationCallbacks, open_application_host
+from investorch_harness.journal import read_session_journal
+from investorch_harness.presentation import serialize_run_ended
+from investorch_harness.web.server import create_web_app
 from tests.support.config import make_test_config
 from tests.support.model_connections import install_host_models
 from tests.support.runtime import run_options

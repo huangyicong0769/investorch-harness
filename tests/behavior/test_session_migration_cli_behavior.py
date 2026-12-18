@@ -6,12 +6,12 @@ from pathlib import Path
 import pytest
 from agents import SQLiteSession
 
-from investorch.application import open_application_host
-from investorch.application.skills import SkillOperations
-from investorch.commands import dispatch_command
-from investorch.commands.parser import Command
-from investorch.migration_cli import run_migration_cli
-from investorch.storage.sessions import SessionFormatError, init_session_metadata, list_sessions
+from investorch_harness.application import open_application_host
+from investorch_harness.application.skills import SkillOperations
+from investorch_harness.commands import dispatch_command
+from investorch_harness.commands.parser import Command
+from investorch_harness.migration_cli import run_migration_cli
+from investorch_harness.storage.sessions import SessionFormatError, init_session_metadata, list_sessions
 from tests.support.config import make_test_config
 
 
@@ -47,7 +47,7 @@ async def test_explicit_migration_prepends_once_and_preserves_legacy_rows(tmp_pa
     original = read_database(config.sessions_db)
     args = ["sessions", "--root", str(config.root)]
 
-    with pytest.raises(SessionFormatError, match="investorch migrate sessions"):
+    with pytest.raises(SessionFormatError, match="investorch-agent migrate sessions"):
         init_session_metadata(config.sessions_db)
     files = set(config.sessions_db.parent.glob("sessions.db*"))
     run_migration_cli([*args, "--dry-run"])

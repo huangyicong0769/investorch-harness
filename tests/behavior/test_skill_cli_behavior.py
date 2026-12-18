@@ -9,7 +9,7 @@ from pathlib import Path
 def test_update_installs_and_repairs_only_builtins_without_model_credentials(tmp_path: Path) -> None:
     environment = {**os.environ, "HOME": str(tmp_path)}
     first = subprocess.run(
-        [sys.executable, "-m", "investorch", "--update"],
+        [sys.executable, "-m", "investorch_harness", "--update"],
         env=environment,
         capture_output=True,
         text=True,
@@ -26,7 +26,7 @@ def test_update_installs_and_repairs_only_builtins_without_model_credentials(tmp
     skill.write_text("modified built-in", encoding="utf-8")
 
     second = subprocess.run(
-        [sys.executable, "-m", "investorch", "--update"],
+        [sys.executable, "-m", "investorch_harness", "--update"],
         env=environment,
         capture_output=True,
         text=True,
@@ -46,7 +46,7 @@ def test_update_does_not_rewrite_existing_configuration_or_database(tmp_path: Pa
     database = root / "state/portfolio.db"
     database.write_bytes(b"preserve incompatible database")
     result = subprocess.run(
-        [sys.executable, "-m", "investorch", "--update"],
+        [sys.executable, "-m", "investorch_harness", "--update"],
         env={**os.environ, "HOME": str(tmp_path)},
         capture_output=True,
         text=True,

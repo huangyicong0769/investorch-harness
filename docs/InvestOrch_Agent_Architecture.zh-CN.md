@@ -48,7 +48,7 @@ Host 拥有进程生命周期资源。Run 不拥有 Workspace、MCP manager 或�
 
 ### Web
 
-`investorch web` 在 `127.0.0.1` 运行 FastAPI application。Server 通过 REST 提供 Session 与交互状态、分页 Journal 历史、默认值、Queue、压缩和审批操作，通过 WebSocket 传输 live application events。React 前端使用这些 Application 接口，并以 bootstrap 返回的 Web 配置作为 UI defaults 的来源。
+`investorch-agent web` 在 `127.0.0.1` 运行 FastAPI application。Server 通过 REST 提供 Session 与交互状态、分页 Journal 历史、默认值、Queue、压缩和审批操作，通过 WebSocket 传输 live application events。React 前端使用这些 Application 接口，并以 bootstrap 返回的 Web 配置作为 UI defaults 的来源。
 
 管理入口包括 `/skills`、`/skills/:name`、`/settings`、`/system` 和 `/setup`。新实例在 Agent Host 建立前即可提供 Setup 和只读诊断。Setup 经 AppConfig 保存模型字段及凭据，可由用户主动发起小型模型测试，随后启动 Host。旧配置或存储不兼容时进入恢复状态，而不是重新初始化。
 
@@ -60,7 +60,7 @@ Host 拥有进程生命周期资源。Run 不拥有 Workspace、MCP manager 或�
 
 ### Plain console
 
-`investorch --plain` 运行顺序式诊断客户端。它显示 raw output 并使用 inline approval，不提供 Web/TUI 的并发交互界面，也不运行 Activity Agent。
+`investorch-agent --plain` 运行顺序式诊断客户端。它显示 raw output 并使用 inline approval，不提供 Web/TUI 的并发交互界面，也不运行 Activity Agent。
 
 `presentation.py` 提供 live Web events 与持久化 Journal history 共享的 transport-neutral JSON-safe projections。
 
@@ -197,9 +197,9 @@ Delete 与 Clear 共用受保护的递归 Spawn 删除、全节点 Runtime reser
 
 AppConfig 提供执行默认值。类型化 `parameters` 参数可为单次调用覆盖 T+1、分红与税费、价格校验、撮合、交易限制、滑点和交易成本。null 或省略字段继承默认值，明确的 false 和零按覆盖值生效。Tool 解析出一份不可变的有效参数，不修改 AppConfig；返回的 `runtime` 与 `request.json.runtime` 记录同一组值。初始资金与基准仍是独立参数。数据源选择、路径和检查数量限制保留在应用配置中，其中数据源选择也决定启动时的能力组合。单次研究假设通过 Tool 参数表达，修改后续默认值才进入配置流程。
 
-默认数据路径是原生 RQAlpha bundle。当 `backtest.use_cnequity=true` 且已安装可选依赖时，RQAlpha 通过配置字符串加载 `investorch.backtest.rqalpha_mod`，以 CNEquity 日线和复权因子覆盖数据，同时保留 RQAlpha market semantics。
+默认数据路径是原生 RQAlpha bundle。当 `backtest.use_cnequity=true` 且已安装可选依赖时，RQAlpha 通过配置字符串加载 `investorch_harness.backtest.rqalpha_mod`，以 CNEquity 日线和复权因子覆盖数据，同时保留 RQAlpha market semantics。
 
-CNEquity 是可选且由用户运维的后端。`investorch data` 把参数传给其 CLI，Application 也可以组合其只读 stdio MCP server。Ingestion、repair、retry、locking 与 recovery 由 CNEquity 自身负责。
+CNEquity 是可选且由用户运维的后端。`investorch-agent data` 把参数传给其 CLI，Application 也可以组合其只读 stdio MCP server。Ingestion、repair、retry、locking 与 recovery 由 CNEquity 自身负责。
 
 ## 持久化
 
@@ -262,7 +262,7 @@ ApplicationHost 在启动时固定 enabled catalog 与可加载名称。`load_sk
 
 安装非内置候选时先验证，再复用 Permission 模型配置进行独立安全审查，审查 Agent 无 Tools。PASS 仍走正常授权，WARN 必须人工审批，BLOCK 禁止安装。专用管理工具修改未来行为；内置 Skill 禁止 Agent 删除或替换，定制需 fork。
 
-`investorch --update` 显式以随包内容替换受管内置 Skill 并保留 enabled，不调用模型或初始化 Portfolio。Doctor/System Status 比较已安装内容与随包内容并报告差异；检测出差异并不自动授权覆盖。普通启动不更新内容。内置缺失/无效导致启动失败并提示更新/重装；外部/自建缺失或无效时排除出 catalog，仍可 inspect。仅在缺失时创建 `MEMORY.md`，已有用户文件保留。
+`investorch-agent --update` 显式以随包内容替换受管内置 Skill 并保留 enabled，不调用模型或初始化 Portfolio。Doctor/System Status 比较已安装内容与随包内容并报告差异；检测出差异并不自动授权覆盖。普通启动不更新内容。内置缺失/无效导致启动失败并提示更新/重装；外部/自建缺失或无效时排除出 catalog，仍可 inspect。仅在缺失时创建 `MEMORY.md`，已有用户文件保留。
 
 ## 管理与恢复的职责
 

@@ -1,3 +1,5 @@
+> **Internal extraction build. Do not release or install over a user instance.**
+
 # InvestOrch Agent
 
 [English](README.md)
@@ -40,7 +42,7 @@ InvestOrch Agent 是面向个人投资者的本地优先、human-in-the-loop 投
 
 ```bash
 uv tool install --python 3.12 investorch
-investorch web
+investorch-agent web
 ```
 
 安装后的命令是 `investorch`。替换已有安装前，先完成备份和预检。仍在使用旧式 `[models.<role>]` 配置时，按指南手动转换。[升级说明](docs/Upgrade.zh-CN.md)
@@ -50,7 +52,7 @@ investorch web
 克隆仓库默认分支，并按锁文件安装依赖。
 
 ```bash
-git clone https://github.com/huangyicong0769/investorch-agent.git
+git clone https://github.com/huangyicong0769/investorch-harness.git
 cd investorch-agent
 uv sync --locked --python 3.12
 ```
@@ -59,7 +61,7 @@ uv sync --locked --python 3.12
 
 ### 发行 wheel
 
-将同一发行版的 wheel 和 `SHA256SUMS` 下载到同一目录。[最新 GitHub 发行版](https://github.com/huangyicong0769/investorch-agent/releases/latest)
+将同一发行版的 wheel 和 `SHA256SUMS` 下载到同一目录。[最新 GitHub 发行版](https://github.com/huangyicong0769/investorch-harness/releases/latest)
 
 将 `X.Y.Z` 替换为下载文件名中的版本号，再执行对应平台的校验命令。
 
@@ -85,7 +87,7 @@ wheel 包含 Web 生产 bundle，运行时不需要 Node.js。源码构建 wheel
 启动 Web：
 
 ```bash
-uv run --locked investorch web
+uv run --locked investorch-agent web
 ```
 
 打开 <http://127.0.0.1:1334> 完成 Setup。添加 API Key 连接或选择 **Continue with ChatGPT**，再选择初始 Agent 模型。纯 ChatGPT 配置无需 API Key。进入 Chats 前可测试连接，后续设置在 Settings 中修改。
@@ -94,7 +96,7 @@ uv run --locked investorch web
 
 ```bash
 uv run --locked investorch
-uv run --locked investorch --plain
+uv run --locked investorch-agent --plain
 ```
 
 ## 前端开发
@@ -115,7 +117,7 @@ npm run lint
 npm run build
 ```
 
-`npm run build` 会替换 `src/investorch/web/static` 中已跟踪的生产 bundle。运行已构建 wheel 不需要 Node.js。
+`npm run build` 会替换 `src/investorch_harness/web/static` 中已跟踪的生产 bundle。运行已构建 wheel 不需要 Node.js。
 
 ## 验证与打包
 

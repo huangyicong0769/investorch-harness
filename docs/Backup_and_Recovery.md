@@ -9,8 +9,8 @@ InvestOrch creates local ZIP backups and verifies their integrity. Restore is a 
 Stop Web, TUI, plain-console clients and other processes writing the root or Workspace. Keep them stopped until the command finishes. The command checks writable open files when `lsof` is available and reports limited visibility; this is a practical check, not a freeze of other processes.
 
 ```sh
-investorch backup create --output /path/outside-root/investorch-backup.zip
-investorch backup verify /path/outside-root/investorch-backup.zip
+investorch-agent backup create --output /path/outside-root/investorch-backup.zip
+investorch-agent backup verify /path/outside-root/investorch-backup.zip
 ```
 
 The output directory must exist. The destination must be outside the configured root and must not already exist. Creation publishes the final archive only after verification. On POSIX its permissions are `0600`.
@@ -18,7 +18,7 @@ The output directory must exist. The destination must be outside the configured 
 To use a separate root or omit backtest artifacts:
 
 ```sh
-investorch backup create --root /path/to/root --output /path/to/backup.zip --exclude-artifacts
+investorch-agent backup create --root /path/to/root --output /path/to/backup.zip --exclude-artifacts
 ```
 
 In a source checkout, prefix commands with `uv run --locked`.
@@ -32,7 +32,7 @@ By default, `investorch.toml` contains only non-secret overrides; the entire `se
 Workspace files and journals can themselves contain private information or credentials. Every backup is **unencrypted**, including the default archive. To explicitly include original Local TOML and MCP configuration:
 
 ```sh
-investorch backup create --output /path/to/private-backup.zip --include-sensitive-config
+investorch-agent backup create --output /path/to/private-backup.zip --include-sensitive-config
 ```
 
 The manifest marks this choice. Keep the archive private; the command does not upload it.
@@ -50,7 +50,7 @@ import shutil
 import sys
 import zipfile
 from pathlib import Path
-from investorch.backup import verify_backup
+from investorch_harness.backup import verify_backup
 
 archive_path = Path(sys.argv[1])
 target = Path(sys.argv[2])
@@ -66,14 +66,14 @@ with zipfile.ZipFile(archive_path) as archive:
             destination.chmod(0o600)
 print("Restored layout:", manifest["layout"])
 PY
-investorch doctor --root /path/to/new-root --json
-investorch upgrade check --root /path/to/new-root --json
+investorch-agent doctor --root /path/to/new-root --json
+investorch-agent upgrade check --root /path/to/new-root --json
 ```
 
 4. Compare Session IDs/titles and journal entries, Portfolio IDs and ledger sequences, Skill enabled state, and important Workspace file hashes with the original. Reapply executable permissions to scripts that need direct execution; restored files are private by default.
 5. Re-enter excluded model credentials/endpoints and MCP settings. Reinstall or download excluded market-data dependencies when needed. A warning for missing credentials or untested data is expected before this step.
 6. If Portfolio migration is required, follow [Upgrade](Upgrade.md). Do not initialize a replacement database over unreadable existing data.
-7. To use the restored root with normal `investorch web`/TUI/plain commands, stop clients, retain the previous `~/.investorch` under a separate backup name and move the restored directory to `~/.investorch`. Start Web Setup if credentials are missing, then compare the same records in the application.
+7. To use the restored root with normal `investorch-agent web`/TUI/plain commands, stop clients, retain the previous `~/.investorch` under a separate backup name and move the restored directory to `~/.investorch`. Start Web Setup if credentials are missing, then compare the same records in the application.
 
 If extraction is interrupted, keep the archive and retry into another empty directory. The product does not provide an automatic restore or rollback command.
 

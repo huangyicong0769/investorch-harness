@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from investorch.storage import create_spawn_session, get_session, list_sessions
+from investorch_harness.storage import create_spawn_session, get_session, list_sessions
 from tests.support.runtime import run_options
 from tests.support.web import open_test_web
 

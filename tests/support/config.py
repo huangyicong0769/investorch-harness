@@ -6,8 +6,8 @@ from typing import Any
 
 import tomlkit
 
-from investorch.config import REQUIRED_AGENT_ROLES, AppConfig, load_config
-from investorch.initializer import initialize
+from investorch_harness.config import REQUIRED_AGENT_ROLES, AppConfig, load_config
+from investorch_harness.initializer import initialize
 
 
 def make_test_config(

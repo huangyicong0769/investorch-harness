@@ -4,11 +4,11 @@ import pytest
 from agents import ModelSettings, SQLiteSession
 from agents.testing import ModelStep, ScriptedModel, assistant_message, function_call
 
-from investorch.application import open_application_host
-from investorch.application.review_context import ReviewContext
-from investorch.application.session_queries import read_session
-from investorch.runtime import RunCapacityExceededError
-from investorch.storage import create_session, list_sessions, set_session_title
+from investorch_harness.application import open_application_host
+from investorch_harness.application.review_context import ReviewContext
+from investorch_harness.application.session_queries import read_session
+from investorch_harness.runtime import RunCapacityExceededError
+from investorch_harness.storage import create_session, list_sessions, set_session_title
 from tests.support.config import make_test_config
 from tests.support.model_connections import install_host_models
 from tests.support.runtime import run_options

@@ -14,11 +14,11 @@ from openai.types.responses import (
     ResponseTextDeltaEvent,
 )
 
-from investorch.application import ApplicationCallbacks, open_application_host
-from investorch.journal import read_session_journal
-from investorch.output import AssistantMessage, AssistantMessageUpdate, ToolCalled
-from investorch.storage import create_session, get_session_title, set_session_title
-from investorch.web.events import WebEventBridge
+from investorch_harness.application import ApplicationCallbacks, open_application_host
+from investorch_harness.journal import read_session_journal
+from investorch_harness.output import AssistantMessage, AssistantMessageUpdate, ToolCalled
+from investorch_harness.storage import create_session, get_session_title, set_session_title
+from investorch_harness.web.events import WebEventBridge
 from tests.support.config import make_test_config
 from tests.support.model_connections import install_host_models
 from tests.support.runtime import run_options

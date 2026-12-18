@@ -30,6 +30,6 @@ export default defineConfig({
   },
   build: {
     emptyOutDir: true,
-    outDir: '../src/investorch/web/static',
+    outDir: '../src/investorch_harness/web/static',
   },
 })

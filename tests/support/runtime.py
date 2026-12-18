@@ -6,13 +6,13 @@ from pathlib import Path
 from typing import cast
 from zoneinfo import ZoneInfo
 
-from investorch.agents import AgentLoop, ApprovalOutcome, TokenUsage
-from investorch.application.session_models import SessionModelStore
-from investorch.config import AppConfig
-from investorch.context import ExecutionState
-from investorch.journal import SessionJournal
-from investorch.runtime import AgentRuntime, RunDefaults, RuntimeRunEnded
-from investorch.runtime.models import ApprovalRequest, FollowUpBehavior, RuntimeOutput
+from investorch_harness.agents import AgentLoop, ApprovalOutcome, TokenUsage
+from investorch_harness.application.session_models import SessionModelStore
+from investorch_harness.config import AppConfig
+from investorch_harness.context import ExecutionState
+from investorch_harness.journal import SessionJournal
+from investorch_harness.runtime import AgentRuntime, RunDefaults, RuntimeRunEnded
+from investorch_harness.runtime.models import ApprovalRequest, FollowUpBehavior, RuntimeOutput
 from tests.support.config import make_test_config
 from tests.support.controlled_agent import ControlledAgentLoop
 

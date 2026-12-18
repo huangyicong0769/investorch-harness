@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const frontendDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const lockPath = resolve(frontendDirectory, 'package-lock.json')
-const outputPath = resolve(frontendDirectory, '../src/investorch/web/static/THIRD_PARTY_LICENSES.txt')
+const outputPath = resolve(frontendDirectory, '../src/investorch_harness/web/static/THIRD_PARTY_LICENSES.txt')
 const checkOnly = argv.includes('--check')
 const licenseFilePattern = /^(licen[cs]e|copying|notice)(\..*)?$/i
 

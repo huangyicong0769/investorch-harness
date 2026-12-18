@@ -8,12 +8,12 @@ import pytest
 from agents import ModelSettings
 from agents.testing import ModelStep, ScriptedModel, assistant_message, function_call
 
-from investorch.agents import create_agent
-from investorch.application import ApplicationCallbacks, open_application_host
-from investorch.application.session_queries import list_sessions as list_sessions_query
-from investorch.journal import SessionJournal, read_session_journal
-from investorch.output import ToolOutput
-from investorch.storage import create_session, get_session, set_session_title
+from investorch_harness.agents import create_agent
+from investorch_harness.application import ApplicationCallbacks, open_application_host
+from investorch_harness.application.session_queries import list_sessions as list_sessions_query
+from investorch_harness.journal import SessionJournal, read_session_journal
+from investorch_harness.output import ToolOutput
+from investorch_harness.storage import create_session, get_session, set_session_title
 from tests.support.config import make_test_config
 from tests.support.model_connections import install_host_models
 from tests.support.runtime import run_options

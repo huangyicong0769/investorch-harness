@@ -147,7 +147,7 @@ API_KEY = "replace-locally-with-your-api-key"
 
 ## Setup 与 Settings
 
-1. 启动 `investorch web`，在 **Model Connections** 新建并保存连接。此时 Agent Host 可以尚未启动。
+1. 启动 `investorch-agent web`，在 **Model Connections** 新建并保存连接。此时 Agent Host 可以尚未启动。
 2. 将密钥粘贴到连接卡片的 **API key** 输入框，输入会自动遮盖。如需自定义本地 TOML 中的密钥名称，展开 **Advanced key settings**。ChatGPT 连接点击 **Continue with ChatGPT**，在浏览器里授权使用计划额度。取消会保留原授权。缺少计划额度权限或授权过期、撤销时，可重新授权。
 3. 在 **Agent Defaults** 选择真实模型与窗口。可将 Main 配置复制给辅助角色，再逐一调整 effort。
 4. **Test saved connection** 发送一次短请求，可能消耗 API 或 ChatGPT 计划额度。**Save and open InvestOrch** 在 readiness 通过后启动同一个 Host。
@@ -183,7 +183,7 @@ Web 输入框右下显示模型与思考强度。点选模型或在 **Thinking**
 
 Agent Tools 可读取脱敏配置，并经审批修改普通设置。`models`、`agents`、`secrets`、`auth`、`permission` 和已有 Session 模型由操作者管理。
 
-Doctor/升级预检是离线检查，只证明结构与凭据存在性，不证明 Token 当前有效或模型已经调用成功。内置 Skill 更新仍需显式 `investorch --update` 并重启。
+Doctor/升级预检是离线检查，只证明结构与凭据存在性，不证明 Token 当前有效或模型已经调用成功。内置 Skill 更新仍需显式 `investorch-agent --update` 并重启。
 
 ## 工具读取预算
 

@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from investorch.journal import read_session_journal
-from investorch.portfolio import CashFlow, InstrumentId, OpeningPosition
-from investorch.storage import list_sessions
+from investorch_harness.journal import read_session_journal
+from investorch_harness.portfolio import CashFlow, InstrumentId, OpeningPosition
+from investorch_harness.storage import list_sessions
 from tests.support.web import open_test_web
 
 

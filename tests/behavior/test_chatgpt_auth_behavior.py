@@ -8,8 +8,8 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from investorch.config import load_config
-from investorch.llm.oauth import ChatGPTAuth
+from investorch_harness.config import load_config
+from investorch_harness.llm.oauth import ChatGPTAuth
 from tests.support.config import make_test_config
 
 
@@ -100,9 +100,9 @@ def oauth_service(tmp_path):
 async def test_chatgpt_only_setup_authorizes_and_starts_the_real_host_without_api_keys(
     tmp_path, oauth_service, monkeypatch
 ):
-    from investorch.application import ApplicationHost
-    from investorch.config import REQUIRED_AGENT_ROLES
-    from investorch.web.server import create_web_app
+    from investorch_harness.application import ApplicationHost
+    from investorch_harness.config import REQUIRED_AGENT_ROLES
+    from investorch_harness.web.server import create_web_app
 
     _, oauth_state, oauth_http = oauth_service
     root = tmp_path / "chatgpt-only"
@@ -112,9 +112,9 @@ async def test_chatgpt_only_setup_authorizes_and_starts_the_real_host_without_ap
     assert config.public()["secrets"] == {}
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setattr(
-        "investorch.web.server.ChatGPTAuth", lambda configured: ChatGPTAuth(configured, http_client=oauth_http)
+        "investorch_harness.web.server.ChatGPTAuth", lambda configured: ChatGPTAuth(configured, http_client=oauth_http)
     )
-    monkeypatch.setattr("investorch.web.server.configure_logging", lambda _: None)
+    monkeypatch.setattr("investorch_harness.web.server.configure_logging", lambda _: None)
     app = create_web_app(config)
     try:
         async with (

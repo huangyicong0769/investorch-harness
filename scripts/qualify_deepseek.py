@@ -7,13 +7,13 @@ from pathlib import Path
 
 from agents import set_tracing_disabled
 
-from investorch.application import open_application_host
-from investorch.config import REQUIRED_AGENT_ROLES, AppConfig
-from investorch.initializer import initialize
-from investorch.journal import read_session_journal
-from investorch.llm.deepseek import DeepSeekResponseError
-from investorch.runtime import RunDefaults
-from investorch.storage import get_session_title
+from investorch_harness.application import open_application_host
+from investorch_harness.config import REQUIRED_AGENT_ROLES, AppConfig
+from investorch_harness.initializer import initialize
+from investorch_harness.journal import read_session_journal
+from investorch_harness.llm.deepseek import DeepSeekResponseError
+from investorch_harness.runtime import RunDefaults
+from investorch_harness.storage import get_session_title
 
 
 def has_completed_web_call(records: list[dict]) -> bool:

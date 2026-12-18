@@ -20,7 +20,7 @@ type SkillDiagnosticCheck = DiagnosticCheck & {
 }
 
 function CommandText({ text }: { text: string }) {
-  return text.split(/(investorch(?: (?:--update|doctor|upgrade check|migrate portfolio|web))?)/g).map((part, index) =>
+  return text.split(/(investorch(?:-agent)?(?: (?:--update|doctor|upgrade check|migrate portfolio|web))?)/g).map((part, index) =>
     part.startsWith('investorch') ? <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground" key={index}>{part}</code> : part,
   )
 }
@@ -118,6 +118,6 @@ export function SystemPage({ standalone = false }: { standalone?: boolean }) {
     {!standalone ? <div className="mt-8">
       <SessionProcesses scope="all" processes={processes.data?.processes ?? []} loading={processes.isPending} error={processes.error} onRetry={() => void processes.refetch()} />
     </div> : null}
-    <p className="mt-6 text-xs text-muted-foreground">Checks are read-only. For offline diagnostics, run <code className="font-mono">investorch doctor</code>.</p>
+    <p className="mt-6 text-xs text-muted-foreground">Checks are read-only. For offline diagnostics, run <code className="font-mono">investorch-agent doctor</code>.</p>
   </div>
 }

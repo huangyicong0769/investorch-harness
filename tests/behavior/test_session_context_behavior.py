@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from investorch.storage import create_spawn_session
+from investorch_harness.storage import create_spawn_session
 from tests.support.runtime import run_options
 from tests.support.web import open_test_web
 

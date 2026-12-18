@@ -12,9 +12,9 @@
 2. 用新版预览迁移，再执行迁移。
 
    ```sh
-   investorch migrate sessions --dry-run
-   investorch migrate sessions
-   investorch upgrade check
+   investorch-agent migrate sessions --dry-run
+   investorch-agent migrate sessions
+   investorch-agent upgrade check
    ```
 
    独立实例可为迁移和预检命令添加 `--root /path/to/root`。在 SQLite 备份上演练时可为迁移命令添加 `--database /path/to/copy.db`。`--root` 提供生成固定 Prompt 所用的配置和已启用 Skill 目录。若预览提示有待处理的 WAL 数据，使用已完成检查点的 SQLite 备份进行预览。
@@ -41,16 +41,16 @@
 
 ```sh
 # 在替换软件前，使用现有 0.2.0 安装执行。
-investorch doctor
-investorch upgrade check --json
+investorch-agent doctor
+investorch-agent upgrade check --json
 umask 077
 instance_root="$HOME/.investorch"
 backup_dir="$HOME/investorch-private-backups/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$backup_dir"
 chmod 700 "$backup_dir"
 cp -a "$instance_root" "$backup_dir/root"
-investorch backup create --root "$instance_root" --output "$backup_dir/state.zip" --include-sensitive-config
-investorch backup verify "$backup_dir/state.zip"
+investorch-agent backup create --root "$instance_root" --output "$backup_dir/state.zip" --include-sensitive-config
+investorch-agent backup verify "$backup_dir/state.zip"
 ```
 
 副本含明文凭据和私人历史，应仅放在本机私有存储中。旧 CLI 无法解析配置时，也应先保留停机后的完整 Root 副本，再修复。排除项及归档恢复步骤见[备份与恢复](Backup_and_Recovery.zh-CN.md)。
@@ -63,7 +63,7 @@ import json
 import sys
 from dataclasses import asdict
 from pathlib import Path
-from investorch.config import load_config
+from investorch_harness.config import load_config
 config = load_config(root=Path(sys.argv[1]))
 roles = ("main", "title", "activity", "permission", "compact")
 target = Path(sys.argv[2])
@@ -82,12 +82,12 @@ PY
 uv run --project /path/to/0.3.0-checkout --locked python - "$instance_root" <<'PY'
 import sys
 from pathlib import Path
-from investorch.config import load_config
+from investorch_harness.config import load_config
 config = load_config(root=Path(sys.argv[1]))
 print("Missing setup fields:", config.readiness())
 PY
-uv run --project /path/to/0.3.0-checkout --locked investorch doctor --root "$instance_root"
-uv run --project /path/to/0.3.0-checkout --locked investorch upgrade check --root "$instance_root" --json
+uv run --project /path/to/0.3.0-checkout --locked investorch-agent doctor --root "$instance_root"
+uv run --project /path/to/0.3.0-checkout --locked investorch-agent upgrade check --root "$instance_root" --json
 ```
 
 6. 用新构建启动一个界面，完成需要的 ChatGPT 授权，逐角色测试，并与第 1 步清单比对。验证 Web/TUI 模型选择、恢复、Fork 和新 Run；确认已执行选择跨重启保留、未执行 Draft 会丢失。准备好替换内置 Skill 时再运行 `--update` 并重启。
@@ -100,8 +100,8 @@ uv run --project /path/to/0.3.0-checkout --locked investorch upgrade check --roo
 failed_root="${instance_root}.failed-$(date +%Y%m%d-%H%M%S)"
 mv "$instance_root" "$failed_root"
 cp -a "$backup_dir/root" "$instance_root"
-uv run --project /path/to/old-0.2.0-checkout --locked investorch doctor --root "$instance_root"
-uv run --project /path/to/old-0.2.0-checkout --locked investorch upgrade check --root "$instance_root" --json
+uv run --project /path/to/old-0.2.0-checkout --locked investorch-agent doctor --root "$instance_root"
+uv run --project /path/to/old-0.2.0-checkout --locked investorch-agent upgrade check --root "$instance_root" --json
 ```
 
 Session 模型元数据使用正常的 SQLite 增量初始化：旧记录可没有模型绑定，在首次实际 Run 时填入；空 Session 也不必提前持久化模型。数据库升级保留 Session 身份、Portfolio 与 Journal，与手工转换 TOML 是不同操作。下文的 Portfolio 迁移要求仍独立适用。
@@ -117,15 +117,15 @@ Session 模型元数据使用正常的 SQLite 增量初始化：旧记录可没�
 `doctor`、`upgrade check` 和 `backup` 是 0.2.0 新命令。升级 0.1.0 工具安装时，先保留旧工具，从 [0.2.0 源码](releases/0.2.0.zh-CN.md#源码安装)运行 0.2.0 的离线命令：
 
 ```sh
-uv run --project /path/to/investorch-agent --locked --python 3.12 investorch doctor --root "$HOME/.investorch"
-uv run --project /path/to/investorch-agent --locked --python 3.12 investorch upgrade check --root "$HOME/.investorch" --json
+uv run --project /path/to/investorch-agent --locked --python 3.12 investorch-agent doctor --root "$HOME/.investorch"
+uv run --project /path/to/investorch-agent --locked --python 3.12 investorch-agent upgrade check --root "$HOME/.investorch" --json
 ```
 
 已经安装 0.2.0 时，运行：
 
 ```sh
-investorch doctor
-investorch upgrade check --json
+investorch-agent doctor
+investorch-agent upgrade check --json
 ```
 
 两项命令均为离线只读操作，不创建 ApplicationHost、不连接 Provider/MCP、不初始化数据库、不重写配置，也不更新 Skill。检查独立安装时可加 `--root /path/to/root`。退出码：`0` 表示检查正常或功能禁用，`1` 表示 Warning/Unknown，`2` 表示错误。按每项 remediation 处理；连接未测试或可选数据缺失不等同于数据损坏。
@@ -136,7 +136,7 @@ investorch upgrade check --json
 2. 使用 0.2.0 CLI 创建并校验[离线备份](Backup_and_Recovery.zh-CN.md)。输出目录须已存在，归档须位于 Root 之外。升级后的数据核对完成前，保留归档和旧软件包。若配置校验阻止备份创建，先完整复制已停止的 Root，包括全部 SQLite sidecar，再修复配置；完整副本包含原始凭据，须私密保存。
 3. 沿用原安装方式安装已校验 checksum 的 0.2.0 软件包。uv 工具安装使用 `uv tool install --python 3.12 --force ./investorch-0.2.0-py3-none-any.whl`；原工具使用 CNEquity extra 时保留 `[cnequity]`。源码安装切到 `v0.2.0`，以原 extras 执行 `uv sync --locked --python 3.12`。安装软件包本身不迁移应用数据。
 4. 按下文处理 Portfolio 显式迁移要求。
-5. 需要替换为新包内置 Skill 时执行 `investorch --update`，随后重启。
+5. 需要替换为新包内置 Skill 时执行 `investorch-agent --update`，随后重启。
 6. 再运行 Doctor，启动 Web/TUI/plain，与第 1 步记录逐项比较。单独验证模型连接与 MCP/数据集成；离线检查和归档校验不代表外部连接已经成功。
 
 从源码仓库运行时，在命令前加 `uv run --locked`。
@@ -145,7 +145,7 @@ investorch upgrade check --json
 
 默认值来自 Python Schema，`~/.investorch/investorch.toml` 保存用户覆盖和 Secrets。所有配置均按当前 Schema 校验。模型 Endpoint、名称与 Secret 引用须显式配置；应用不恢复历史 Provider 默认值，也不迁移 Local TOML。
 
-TOML 损坏、含未知字段或字段值非法时，修复原文件或恢复有效备份。不要为绕过启动错误删除 Root 或数据库。模型信息/凭据缺失可运行 `investorch web` 完成 Setup；TUI/plain 也会显示这条指引。
+TOML 损坏、含未知字段或字段值非法时，修复原文件或恢复有效备份。不要为绕过启动错误删除 Root 或数据库。模型信息/凭据缺失可运行 `investorch-agent web` 完成 Setup；TUI/plain 也会显示这条指引。
 
 0.1.0 可能依赖随包 DeepSeek 模型默认值，而 Local TOML 只保存 Key。0.2.0 需要显式配置所有必要模型角色，单独保存凭据不会恢复旧默认值。Web 因非法配置进入 recovery 时，先离线修复文件并重启；Setup 处理缺失模型设置，不能修复任意 Schema 错误。
 
@@ -161,10 +161,10 @@ TOML 损坏、含未知字段或字段值非法时，修复原文件或恢复有
 | 未知版本 / 损坏数据库 | 报错且不替换原库，保留后调查或恢复。 |
 
 ```sh
-investorch migrate portfolio --dry-run
-investorch migrate portfolio
+investorch-agent migrate portfolio --dry-run
+investorch-agent migrate portfolio
 # 检查独立数据库：
-investorch migrate portfolio --database /path/to/portfolio.db --dry-run
+investorch-agent migrate portfolio --database /path/to/portfolio.db --dry-run
 ```
 
 Dry-run 不创建归档、不写文件。WAL 模式会被拒绝，因为 SQLite 只读连接也可能修改 sidecar；先停止写入者，通过原应用 checkpoint 并切换到 `journal_mode=DELETE` 后重试。Doctor/Preflight 对此显示 Unknown。离线备份可以包含 WAL 已提交行，不对原库 checkpoint。
@@ -176,7 +176,7 @@ Dry-run 不创建归档、不写文件。WAL 模式会被拒绝，因为 SQLite 
 0.1.0 的 `--sync` / `--sync-force` 参数已移除。`--update` 只更新受管 Skill，不合并或替换用户 Memory 与旧产品指南文件。
 
 ```sh
-investorch --update
+investorch-agent --update
 ```
 
 它用当前包内容替换 managed built-in Skills，保留 enabled 状态和自定义 Skills，报告 installed/updated/unchanged 数量。不初始化或迁移 Session/Portfolio 数据库，不重写 Local TOML。新 Root 中只创建更新 Skill 所需目录和 Registry；正常启动不会自动替换内置内容。

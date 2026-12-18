@@ -4,9 +4,9 @@ from pathlib import Path
 import pytest
 from textual.widgets import Static
 
-from investorch.storage import create_spawn_session, list_sessions
-from investorch.ui.tui.app import InvestOrchAgentTUI
-from investorch.ui.tui.timeline import ChatTimeline
+from investorch_harness.storage import create_spawn_session, list_sessions
+from investorch_harness.ui.tui.app import InvestOrchAgentTUI
+from investorch_harness.ui.tui.timeline import ChatTimeline
 from tests.support.runtime import run_options
 from tests.support.web import open_test_web
 
