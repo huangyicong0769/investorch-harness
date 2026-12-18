@@ -33,14 +33,20 @@ jobs:
         with:
           version: "0.13.5"
           enable-cache: true
+      - name: Stage verified public Core wheel
+        run: uv run --no-project python scripts/prepare_core.py --pypi
       - name: Sync locked environment
         run: uv sync --locked --dev
       - name: Check Python formatting
         run: uv run --locked ruff format --check .
       - name: Lint Python
         run: uv run --locked ruff check .
+      - name: Reproduce pinned built-in Skills
+        run: uv run --locked python scripts/bundle_skills.py --check
       - name: Run end-to-end tests
         run: uv run --locked pytest
+      - name: Verify the complete backup and recovery path
+        run: uv run --locked python scripts/qualify_management_storage.py
 
   frontend:
     name: Frontend / Quality
@@ -69,6 +75,9 @@ jobs:
       - name: Build production WebUI
         working-directory: frontend
         run: npm run build
+      - name: Check generated notices
+        working-directory: frontend
+        run: npm run licenses:check
       - name: Verify committed production bundle
         shell: bash
         run: |
@@ -81,7 +90,11 @@ jobs:
           fi
 
   package:
-    name: Package / Distribution
+    name: Package / Distribution / Python ${{ matrix.python }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14"]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -92,27 +105,18 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version-file: .python-version
+          python-version: ${{ matrix.python }}
       - name: Set up uv
         uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           version: "0.13.5"
           enable-cache: true
+      - name: Stage verified public Core wheel
+        run: uv run --no-project --python '${{ matrix.python }}' python scripts/prepare_core.py --pypi
       - name: Build distributions
         run: uv build --no-sources
       - name: Smoke test wheel and source distribution
-        shell: bash
-        run: |
-          set -euo pipefail
-          smoke_dir="$(mktemp -d)"
-          cp scripts/package_smoke.py "$smoke_dir/"
-          wheel=("$GITHUB_WORKSPACE"/dist/*.whl)
-          sdist=("$GITHUB_WORKSPACE"/dist/*.tar.gz)
-          test "${#wheel[@]}" -eq 1
-          test "${#sdist[@]}" -eq 1
-          cd "$smoke_dir"
-          uv run --isolated --no-project --with "${wheel[0]}" python package_smoke.py
-          uv run --isolated --no-project --with "${sdist[0]}" python package_smoke.py
+        run: uv run --no-project --python '${{ matrix.python }}' python scripts/smoke_distributions.py --python '${{ matrix.python }}'
 
   gate:
     name: CI / Gate

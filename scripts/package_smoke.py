@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import shutil
@@ -9,7 +8,8 @@ import subprocess
 import tempfile
 import time
 from contextlib import contextmanager
-from importlib.metadata import PackageNotFoundError, distribution
+from importlib.metadata import distribution
+from importlib.util import find_spec
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import ProxyHandler, Request, build_opener
@@ -102,13 +102,6 @@ def complete_neutral_setup(origin: str) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Smoke-test an installed InvestOrch distribution in disposable state.")
-    parser.add_argument(
-        "--expect-cnequity",
-        action="store_true",
-        help="Validate an explicit CNEquity extra installation; core installs must omit CNEquity by default.",
-    )
-    options = parser.parse_args()
     package_file = Path(investorch_harness.__file__ or "").resolve()
     package_distribution = distribution("investorch-harness")
     installed_package = Path(package_distribution.locate_file("investorch_harness")).resolve()
@@ -131,19 +124,22 @@ def main() -> None:
     assert {entry.name for entry in package_distribution.entry_points if entry.group == "console_scripts"} == {
         "investorch-agent"
     }
-    cnequity_requirements = [
-        requirement for requirement in package_distribution.requires or [] if requirement.lower().startswith("cnequity")
-    ]
-    assert not cnequity_requirements, "The release must not install CNEquity as a dependency"
-    cnequity_version = None
-    try:
-        cnequity_distribution = distribution("cnequity")
-    except PackageNotFoundError:
-        assert not options.expect_cnequity, "Explicit CNEquity extra installation is missing"
-    else:
-        assert options.expect_cnequity, "CNEquity must not be installed by default"
-        cnequity_version = cnequity_distribution.version
-        assert cnequity_version == "0.7.3", "Explicit CNEquity extra must remain at version 0.7.3"
+    core = distribution("investorch")
+    assert core.version.startswith("0.4.")
+    assert {entry.name for entry in core.entry_points if entry.group == "console_scripts"} == {"investorch"}
+    assert set(core.files or ()).isdisjoint(package_distribution.files or ())
+    requires = package_distribution.requires or []
+    assert any(
+        requirement.startswith("investorch") and ">=0.4.0" in requirement and "<0.5" in requirement
+        for requirement in requires
+    )
+    assert not any(req.lower().startswith(("rqalpha", "cnequity")) or " @ " in req for req in requires)
+    assert find_spec("cnequity") is None
+    for obsolete in ("portfolio", "backtest", "application/portfolios.py", "portfolio_presentation.py"):
+        assert not (installed_package / obsolete).exists()
+    assert not any(
+        str(path).startswith(("investorch/", "vendor/", "wheelhouse/")) for path in package_distribution.files
+    )
     assert not (Path.cwd() / "pyproject.toml").exists()
     assert not (Path.cwd() / "src").exists()
 
@@ -163,6 +159,8 @@ def main() -> None:
     executable = shutil.which("investorch-agent")
     assert executable is not None
     _run([executable, "--help"])
+    versions = _run([executable, "--version"]).stdout
+    assert package_distribution.version in versions and core.version in versions
     _run([executable, "web", "--help"])
 
     with tempfile.TemporaryDirectory(prefix="investorch-package-smoke-") as temp_dir:
@@ -186,6 +184,18 @@ def main() -> None:
             created = request(origin, "/api/sessions", method="POST")
             assert created["session"]["session_id"]
             assert request(origin, "/api/setup/complete", method="POST")["status"] == "ready"
+        assert (root / "core.toml").is_file()
+        assert (root / "state/harness.json").is_file()
+        assert (root / "state/sessions.db").is_file()
+        assert (root / "state/portfolio.db").is_file()
+        core_executable = shutil.which("investorch")
+        assert core_executable is not None
+        response = _run(
+            [core_executable, "portfolio", "list", "--root", str(root), "--json"], env={**os.environ, "HOME": str(home)}
+        )
+        assert json.loads(response.stdout)["data"]["portfolios"] == []
+        update = _run([executable, "--update"], env={**os.environ, "HOME": str(home)})
+        assert "unchanged=6" in update.stdout
         assert (root / "investorch.toml").is_file()
         assert (root / "mcp.toml").is_file()
         assert (root / "state").is_dir()
@@ -216,11 +226,9 @@ def main() -> None:
                 "production_setup": "passed",
                 "same_process_host": "passed",
                 "provider_requests": 0,
-                "cnequity": {
-                    "expected": options.expect_cnequity,
-                    "installed": cnequity_version is not None,
-                    "version": cnequity_version,
-                },
+                "core": core.version,
+                "harness": package_distribution.version,
+                "bundled_skills": len(BUILTIN_SKILLS),
             }
         )
     )
