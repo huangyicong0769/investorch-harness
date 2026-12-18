@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { type MouseEvent, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
@@ -11,14 +11,22 @@ import { RemoveSkillDialog, SkillActions } from './SkillActions'
 import { useSkillWorkflow } from './useSkillWorkflow'
 import { Button } from '@/components/ui/button'
 
-function SkillPreview({ text }: { text: string }) {
+function SkillPreview({ text, files, onOpen }: { text: string; files: string[]; onOpen: (file: string) => void }) {
+  const openGuide = (event: MouseEvent<HTMLDivElement>) => {
+    const href = event.target instanceof Element ? event.target.closest('a')?.getAttribute('href') : null
+    if (!href || !files.includes(href)) return
+    event.preventDefault()
+    onOpen(href)
+  }
   const frontmatter = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.exec(text)?.[0]
   return <>
     {frontmatter ? <details className="mb-4 overflow-hidden rounded-lg border border-border bg-muted/30">
       <summary className="cursor-pointer px-3 py-2 text-xs font-medium">Skill metadata</summary>
       <pre className="max-h-64 max-w-full overflow-auto whitespace-pre-wrap break-words px-3 pb-3 text-xs leading-5 text-muted-foreground">{frontmatter}</pre>
     </details> : null}
-    <MarkdownMessage text={frontmatter ? text.slice(frontmatter.length) : text} />
+    <div onClickCapture={openGuide}>
+      <MarkdownMessage text={frontmatter ? text.slice(frontmatter.length) : text} />
+    </div>
   </>
 }
 
@@ -47,6 +55,7 @@ function SkillDetail({ name }: { name: string }) {
   })
   const skill = query.data
   const resourceFiles = [...new Set(['SKILL.md', ...(skill?.resources ?? [])])]
+  const guides = skill?.source.type === 'builtin' && resourceFiles.includes('references/operations.md') ? resourceFiles : []
   return <div className="mx-auto w-full max-w-5xl px-4 py-16 sm:px-6 md:py-12 lg:px-8">
     <Link className="text-sm text-muted-foreground underline underline-offset-4" to="/skills">All Skills</Link>
     <div className="mt-5"><ErrorNotice error={query.error ?? workflow.error ?? toggle.error} fallback="The Skill could not be loaded or updated." /></div>
@@ -69,7 +78,7 @@ function SkillDetail({ name }: { name: string }) {
         {content.isError ? <Button className="mt-3" disabled={content.isFetching} onClick={() => void content.refetch()} size="sm" type="button" variant="outline">{content.isFetching ? 'Retrying…' : 'Retry preview'}</Button> : null}
         {content.isPending ? <p className="text-sm text-muted-foreground" role="status">Loading resource…</p> : null}
         {content.data?.truncated ? <p className="mb-3 text-xs text-muted-foreground">Preview truncated to the configured text limit.</p> : null}
-        {content.data?.content === '' ? <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">This file is empty.</p> : content.data?.content != null ? resource === 'SKILL.md' ? <SkillPreview text={content.data.content} /> : <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-4 text-xs leading-6">{content.data.content}</pre> : null}
+        {content.data?.content === '' ? <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">This file is empty.</p> : content.data?.content != null ? resource === 'SKILL.md' ? <SkillPreview files={guides} onOpen={setResource} text={content.data.content} /> : <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-4 text-xs leading-6">{content.data.content}</pre> : null}
       </section>}
       <RemoveSkillDialog error={remove.error} onClose={() => setConfirmRemoval(false)} onConfirm={() => remove.mutate()} pending={remove.isPending} skill={confirmRemoval ? skill : null} />
     </> : null}
