@@ -12,8 +12,9 @@ from investorch_harness.config import AppConfig, ConfigError
 from investorch_harness.config_schema import FOLLOW_UP_BEHAVIORS, PERMISSION_MODES
 
 if TYPE_CHECKING:
+    from investorch.api import PortfolioOperations
+
     from investorch_harness.agents.usage import TokenUsage
-    from investorch_harness.application.portfolios import PortfolioOperations
     from investorch_harness.application.session_models import SessionModelStore
     from investorch_harness.application.skills import SkillOperations
     from investorch_harness.llm.oauth import ChatGPTAuth

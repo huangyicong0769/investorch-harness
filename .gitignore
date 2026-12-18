@@ -69,3 +69,6 @@ temp/
 .vscode/
 *.swp
 *.swo
+
+# Local Core candidate for locked development environments
+/wheelhouse/

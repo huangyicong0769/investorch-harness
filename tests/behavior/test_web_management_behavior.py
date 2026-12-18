@@ -2,6 +2,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from investorch.api import init_core
 
 from investorch_harness.config import REQUIRED_AGENT_ROLES, load_config
 from investorch_harness.web.server import create_web_app
@@ -134,16 +135,20 @@ async def test_corrupt_database_enters_recovery_without_initializing_other_state
     assert after == before
 
 
-@pytest.mark.parametrize("evidence", ["sessions", "portfolio", "journal", "registry"])
+@pytest.mark.parametrize("evidence", ["sessions", "portfolio", "journal", "registry", "legacy-sessions"])
 async def test_missing_existing_database_requires_recovery_without_writes(tmp_path: Path, evidence: str) -> None:
+    from investorch.api import init_portfolio_storage
+
     from investorch_harness.diagnostics import doctor_checks
-    from investorch_harness.portfolio import init_portfolio_storage
     from investorch_harness.storage import init_session_metadata
 
     root = tmp_path / "root"
-    config = load_config(root=root)
-    config.state_dir.mkdir(parents=True)
     if evidence == "sessions":
+        core = init_core(root=root)
+        core.config.portfolio_db.unlink()
+    config = load_config(root=root)
+    config.state_dir.mkdir(parents=True, exist_ok=True)
+    if evidence in {"sessions", "legacy-sessions"}:
         init_session_metadata(config.sessions_db)
     elif evidence == "portfolio":
         init_portfolio_storage(config.portfolio_db)
@@ -154,7 +159,8 @@ async def test_missing_existing_database_requires_recovery_without_writes(tmp_pa
         (config.state_dir / "skills.json").write_text("{}")
     before = {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}
     checks = {item["code"]: item for item in doctor_checks(root)}
-    missing = "portfolio_schema" if evidence == "sessions" else "sessions"
+    # Before adoption no active path is authoritative, so Core reports the missing configuration.
+    missing = {"sessions": "portfolio_schema", "legacy-sessions": "core_config"}.get(evidence, "sessions")
     assert checks[missing]["status"] == "error"
     app = create_web_app(root=root)
     async with (
@@ -170,6 +176,7 @@ async def test_missing_existing_database_requires_recovery_without_writes(tmp_pa
 async def test_config_only_new_root_can_initialize_setup(tmp_path: Path) -> None:
     root = tmp_path / "root"
     root.mkdir()
+    init_core(root=root)
     local = root / "investorch.toml"
     local.write_text("# User note\n[runtime]\nmax_turns = 25\n")
     original = local.read_bytes()
@@ -212,3 +219,52 @@ async def test_skill_http_controls_preserve_ownership_and_session_retry_identity
         assert any(item["type"] == "user_message" for item in history["records"])
         web.runtime.agent_loop.complete(session_id)
         await web.runtime.wait_for_run_ended(session_id)
+
+
+async def test_settings_view_tracks_external_core_writes_and_prevents_partial_batches(tmp_path: Path) -> None:
+    from investorch.api import open_core
+
+    async with open_test_web(tmp_path) as web:
+        config = web.host.config
+        files = [config.root_config_path, config.root / "core.toml"]
+        before = [file.read_bytes() for file in files]
+        rejected = await web.client.patch(
+            "/api/config", json={"changes": {"backtest.default_initial_cash": 12, "runtime.max_turns": 4}}
+        )
+        assert rejected.status_code == 422 and "separately" in rejected.text
+        assert [file.read_bytes() for file in files] == before
+        core = open_core(root=config.root)
+        core.settings.update_many(
+            {"backtest.default_initial_cash": 125000, "backtest.rqalpha_bundle_dir": "other/bundle"}
+        )
+        response = await web.client.get("/api/config")
+        assert response.status_code == 200
+        view = response.json()
+        assert view["pending_restart"] == ["backtest.rqalpha_bundle_dir"]
+        assert "cnequity.config_path" in view["core_keys"] and "cnequity.mcp_cache_tools_list" not in view["core_keys"]
+        assert view["values"]["backtest"]["default_initial_cash"] == 125000
+        assert view["values"]["backtest"]["rqalpha_bundle_dir"] == "other/bundle"
+        assert config.rqalpha_bundle_dir == config.root / ".rqalpha/bundle"
+        result = await web.client.patch("/api/config", json={"changes": {"portfolio_tools.default_ledger_limit": 71}})
+        assert result.status_code == 200
+        assert open_core(root=config.root).config["portfolio_tools.default_ledger_limit"] == 71
+        assert files[0].read_bytes() == before[0]
+
+
+async def test_pure_core_accepts_setup_but_lost_bound_sessions_require_recovery(tmp_path: Path) -> None:
+    core = init_core(root=tmp_path, workspace="study", state="books")
+    before = core.config.portfolio_db.read_bytes()
+    for status in ("setup_required", "recovery_required"):
+        app = create_web_app(root=tmp_path)
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client,
+        ):
+            state = (await client.get("/api/setup/state")).json()
+            assert state["status"] == status, state
+        assert core.config.portfolio_db.read_bytes() == before
+        assert (tmp_path / "books/harness.json").is_file()
+        assert not (tmp_path / "state").exists()
+        if status == "setup_required":
+            (tmp_path / "books/sessions.db").unlink()
+    assert not (tmp_path / "books/sessions.db").exists()

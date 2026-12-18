@@ -2,7 +2,6 @@
 
 Run with ``uv run --locked python scripts/qualify_release_runtime.py
 --evidence-dir /private/tmp/investorch-release-evidence``.
-Pass ``--check-cnequity`` to test the data CLI with CNEquity installed.
 """
 
 from __future__ import annotations
@@ -108,7 +107,6 @@ def main() -> int:
     set_tracing_disabled(True)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--evidence-dir", required=True, type=Path)
-    parser.add_argument("--check-cnequity", action="store_true", help="Also test the data CLI with CNEquity installed")
     options = parser.parse_args()
     if sys.platform != "darwin":
         parser.error("native terminal qualification requires macOS")
@@ -122,23 +120,12 @@ def main() -> int:
         "status": "running",
         "evidence_dir": str(evidence),
         "platform": sys.platform,
-        "versions": {name: version(name) for name in ("investorch-harness", "openai-agents", "textual")},
+        "versions": {name: version(name) for name in ("investorch-harness", "investorch", "openai-agents", "textual")},
         "checks": {},
     }
     try:
         report["checks"]["plain"] = qualify_terminal(config, evidence, plain=True)
         report["checks"]["tui"] = qualify_terminal(config, evidence, plain=False)
-        if options.check_cnequity:
-            report["versions"]["cnequity"] = version("cnequity")
-            cli = subprocess.run(
-                [sys.executable, "-m", "investorch_harness", "data", "--version"],
-                env={**os.environ, "HOME": str(root.parent)},
-                capture_output=True,
-                text=True,
-                timeout=30,
-                check=True,
-            )
-            report["checks"]["cnequity_cli"] = {"output": cli.stdout.strip(), "exit_code": cli.returncode}
         report["status"] = "passed"
     except Exception as error:
         report.update(status="failed", error=f"{type(error).__name__}: {error}")

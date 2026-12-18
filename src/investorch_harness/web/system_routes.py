@@ -11,4 +11,4 @@ router = APIRouter(prefix="/api/system")
 @router.get("")
 async def system_status(request: Request) -> dict[str, Any]:
     checks = await asyncio.to_thread(doctor_checks, request.app.state.root)
-    return {"checks": checks, "exit_code": doctor_exit_code(checks)}
+    return {"scope": "full", "checks": checks, "exit_code": doctor_exit_code(checks)}

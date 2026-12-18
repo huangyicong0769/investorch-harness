@@ -56,6 +56,15 @@ def test_backup_cli_creates_and_verifies_without_touching_default_home(tmp_path)
     verified = run_cli(tmp_path, "backup", "verify", str(output))
     assert verified.returncode == 0, verified.stderr
     assert json.loads(verified.stdout)["verified"] is True
+    assert json.loads(verified.stdout)["manifest"]["scope"] == "full"
+    destination = tmp_path / "restored"
+    restored = run_cli(tmp_path, "backup", "restore", str(output), "--destination", str(destination))
+    assert restored.returncode == 0, restored.stderr
+    assert json.loads(restored.stdout)["restored"] is True
+    assert load_config(destination).sessions_db.is_file()
+    assert load_config(destination).portfolio_db.is_file()
+    refused = run_cli(tmp_path, "backup", "restore", str(output), "--destination", str(destination))
+    assert refused.returncode != 0
     assert not (tmp_path / "home/.investorch").exists()
 
 
@@ -66,3 +75,13 @@ def test_plain_incomplete_existing_configuration_points_to_web_setup(tmp_path):
     result = run_cli(tmp_path, "--plain")
     assert result.returncode == 0, result.stderr
     assert "investorch-agent web" in result.stdout
+
+
+def test_command_reports_both_versions_without_binding_a_root(tmp_path):
+    from importlib.metadata import version
+
+    result = run_cli(tmp_path, "--version")
+    assert result.returncode == 0
+    assert f"investorch-harness {version('investorch-harness')}" in result.stdout
+    assert f"investorch {version('investorch')}" in result.stdout
+    assert not (tmp_path / "home/.investorch").exists()

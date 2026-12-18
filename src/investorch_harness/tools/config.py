@@ -21,7 +21,7 @@ def get_config(context: RunContextWrapper[AgentContext], key: str | None = None)
             If omitted, return the complete effective
             configuration.
     """
-    config = context.context.config
+    config = context.context.config.snapshot()
 
     if key is None:
         return config.public()
@@ -50,7 +50,7 @@ def update_config(
             New string, boolean, integer, or floating-point value.
 
         persist:
-            If true, persist the override to root/investorch.toml.
+            If true, save business values to core.toml or host values to investorch.toml.
             If false, only modify the current process config.
     """
     if key.split(".", 1)[0] in {"models", "agents", "secrets", "permission", "auth"}:

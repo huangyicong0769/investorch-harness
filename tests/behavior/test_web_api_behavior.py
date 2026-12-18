@@ -4,9 +4,9 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from investorch.api import CashFlow, InstrumentId, OpeningPosition
 
 from investorch_harness.journal import read_session_journal
-from investorch_harness.portfolio import CashFlow, InstrumentId, OpeningPosition
 from investorch_harness.storage import list_sessions
 from tests.support.web import open_test_web
 
@@ -531,3 +531,43 @@ async def test_queue_endpoints_distinguish_missing_and_unpaused_queue(tmp_path: 
         assert missing_resume.json()["error"]["code"] == "queue_not_found"
         assert missing_remove.status_code == 404
         assert missing_remove.json()["error"]["code"] == "queue_not_found"
+
+
+async def test_web_and_external_core_cli_observe_each_others_commits(tmp_path: Path) -> None:
+    import json
+    import subprocess
+    import sys
+
+    async with open_test_web(tmp_path) as web:
+        portfolio = await web.host.portfolios.create(name="Round trip", base_currency="CNY")
+        await web.host.portfolios.record_cash_flow(portfolio.id, amount=Decimal("10.50"), source="agent")
+
+        def invoke(action: str, *args: str, payload: dict | None = None) -> dict:
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "investorch",
+                    "portfolio",
+                    action,
+                    portfolio.id,
+                    *args,
+                    "--root",
+                    str(web.host.config.root),
+                    "--json",
+                ],
+                input=json.dumps(payload) if payload else None,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            assert result.returncode == 0, result.stderr + result.stdout
+            return json.loads(result.stdout)["data"]
+
+        assert invoke("show")["state"]["cash"] == {"CNY": "10.50"}
+        receipt = invoke("cash-flow", "--input", "-", payload={"amount": "-3.25"})
+        updated = await web.client.get(f"/api/portfolios/{portfolio.id}")
+        assert updated.json()["state"]["cash"] == {"CNY": "7.25"}
+        events = await web.host.portfolios.list_ledger(portfolio.id)
+        assert [event.source for event in events] == ["agent", "cli"]
+        assert events[-1].operation_id == receipt["operation_id"]

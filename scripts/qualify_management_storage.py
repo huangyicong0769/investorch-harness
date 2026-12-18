@@ -1,247 +1,173 @@
-"""Real-process management/storage qualification using disposable historical fixtures.
-
-Run with uv run --locked python scripts/qualify_management_storage.py.
-No real user directory or provider credential is read; no Agent inference is run.
-"""
+"""Exercise both backup scopes with disposable data and the installed entry points."""
 
 from __future__ import annotations
 
+import argparse
+import asyncio
 import hashlib
 import json
 import os
-import shutil
-import sqlite3
 import subprocess
 import sys
-import tempfile
-from contextlib import closing
+from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+from zoneinfo import ZoneInfo
 
-import tomlkit
-from package_smoke import request, running_web
+from investorch.api import create_backup as create_core_backup
+from investorch.api import init_core, open_core, verify_backup
 
-from investorch_harness.application.skills import SkillOperations
-from investorch_harness.config import REQUIRED_AGENT_ROLES, load_config
+from investorch_harness.config import load_config
 from investorch_harness.initializer import initialize
-from investorch_harness.portfolio import init_portfolio_storage, list_ledger_entries, list_portfolios
-from investorch_harness.storage import create_session, get_session, init_session_metadata, set_session_title
+from investorch_harness.journal import SessionJournal
+from investorch_harness.skills.domain import SkillRegistration, SkillSource
+from investorch_harness.skills.registry import read_registry, write_registry
+from investorch_harness.storage import (
+    add_session_related_portfolio_ids,
+    create_session,
+    get_session_related_portfolio_ids,
+)
 
-PROJECT = Path(__file__).resolve().parents[1]
-FIXTURES = PROJECT / "tests/behavior/fixtures"
-KEY = "qualification-placeholder-not-a-provider-key"
+SENTINEL = "fixture-credential-27"
+JOB_OUTPUT = "private-host-job-log"
+WORK = "studies/market"
+STATE = "private/book"
 
 
 def files_digest(root: Path) -> dict[str, str]:
     return {
-        str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
+        path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in root.rglob("*")
         if path.is_file()
     }
 
 
-def configured_home(base: Path, name: str) -> Path:
-    home = base / name
-    root = home / ".investorch"
-    root.mkdir(parents=True)
-    models = {
-        "primary": {
-            "type": "openai_compatible",
-            "base_url": "http://127.0.0.1:9/v1",
-            "api_key_secret": "QUALIFICATION_KEY",
-        }
-    }
-    agents = {
-        role: {"model": "primary", "name": "qualification-model", "context_window_tokens": 131072}
-        for role in REQUIRED_AGENT_ROLES
-    }
-    (root / "investorch.toml").write_text(
-        tomlkit.dumps({"models": models, "agents": agents, "secrets": {"QUALIFICATION_KEY": KEY}}), encoding="utf-8"
+def backup_cli(home: Path, *arguments: object) -> dict:
+    result = subprocess.run(
+        [sys.executable, "-m", "investorch_harness", "backup", *map(str, arguments)],
+        env={**os.environ, "HOME": str(home)},
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
-    return home
+    assert SENTINEL not in result.stdout + result.stderr
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
 
 
-def historical_database(path: Path, version: int, *, paired_session: bool = False) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(path)) as connection:
-        connection.executescript((FIXTURES / f"portfolio_schema_v{version}.sql").read_text())
-    if paired_session:
-        sessions = path.with_name("sessions.db")
-        init_session_metadata(sessions)
-        create_session(sessions, "historical-session")
+def archive_contents(path: Path) -> bytes:
+    with ZipFile(path) as archive:
+        return b"\n".join(archive.read(name) for name in archive.namelist())
 
 
-def sql_economics(path: Path) -> dict:
-    # Literal historical fixtures carry the financial facts being compared.
-    with closing(sqlite3.connect(path)) as connection:
-        connection.row_factory = sqlite3.Row
-        result = {}
-        for table in ("portfolios", "portfolio_ledger", "portfolio_cash", "portfolio_holdings"):
-            rows = [dict(row) for row in connection.execute(f'SELECT * FROM "{table}" ORDER BY 1')]
-            if table == "portfolio_ledger":
-                for row in rows:
-                    row.setdefault("broker_account_id", None)
-            result[table] = rows
-        return result
+async def qualify(base: Path) -> dict:
+    home = base / "empty"
+    home.mkdir()
+    root = base / "source"
+    core = init_core(root=root, workspace=WORK, state=STATE)
+    config = load_config(root)
+    initialize(config)
+    config.update("secrets.FIXTURE_KEY", SENTINEL)
+    config.mcp_config_path.write_text(f"# fake MCP token {SENTINEL}\n")
+    config.update("execution.background_job_dir", "host-output/persisted")
+    for location in [config.background_job_dir, config.workspace_dir / "host-output/temporary"]:
+        if location != config.background_job_dir:
+            config.update("execution.background_job_dir", "host-output/temporary", persist=False)
+        assert config.background_job_dir == location
+        location.mkdir(parents=True)
+        (location / "job.log").write_text(JOB_OUTPUT)
+    strategy = config.workspace_dir / "example.py"
+    strategy.write_text("def init(context): pass\n")
+    result = config.backtest_artifact_dir / "2025-study" / "result.json"
+    result.parent.mkdir(parents=True)
+    result.write_text('{"status":"previous-study"}\n')
+    registry_path = config.state_dir / "skills.json"
+    records = read_registry(registry_path)
+    records["skill-creator"] = replace(records["skill-creator"], enabled=False)
+    records["local-study"] = SkillRegistration("local-study", True, SkillSource("created"))
+    custom = config.workspace_dir / "skills/local-study"
+    custom.mkdir()
+    (custom / "SKILL.md").write_text(
+        "---\nname: local-study\nversion: 1.0.0\ndescription: Local study\n---\nRecord a note.\n"
+    )
+    write_registry(registry_path, records)
+    (config.workspace_dir / "MEMORY.md").write_text("Original workspace note.\n")
+
+    portfolio = await core.portfolios.create(name="Synthetic", base_currency="CNY")
+    await core.portfolios.record_cash_flow(portfolio.id, amount=Decimal("1234.5000"), source="agent")
+    ledger = await core.portfolios.list_ledger(portfolio.id)
+    session = "study-session"
+    assert create_session(config.sessions_db, session, system_prompt="Keep this exact instruction.")
+    assert add_session_related_portfolio_ids(config.sessions_db, session, [portfolio.id]) == (portfolio.id,)
+    journal = SessionJournal(config.session_journal_dir, ZoneInfo("UTC"))
+    await journal.record_user_message(session, "Inspect this study.")
+    original_journal = files_digest(config.session_journal_dir)
+
+    baseline = files_digest(root)
+    public = base / "business.zip"
+    create_core_backup(core.config, public)
+    assert verify_backup(public)["scope"] == "core"
+    public_contents = archive_contents(public)
+    for marker in (SENTINEL, JOB_OUTPUT, "Original workspace note.", "study-session", "local-study"):
+        assert marker.encode() not in public_contents
+    assert strategy.read_bytes() in public_contents and result.read_bytes() in public_contents
+
+    for sensitive in (False, True):
+        archive = base / f"host-{sensitive}.zip"
+        destination = base / f"recovered-{sensitive}"
+        extra = ["--include-sensitive-config"] if sensitive else []
+        output = backup_cli(home, "create", "--root", root, "--output", archive, *extra)
+        assert output["manifest"]["scope"] == "full" and output["manifest"]["format_version"] == 2
+        verified = backup_cli(home, "verify", archive)
+        assert verified["verified"] and verified["manifest"] == output["manifest"]
+        contents = archive_contents(archive)
+        assert (SENTINEL.encode() in contents) is sensitive
+        assert JOB_OUTPUT.encode() not in contents
+        restored = backup_cli(home, "restore", archive, "--destination", destination)
+        assert restored["restored"] and restored["manifest"] == verified["manifest"]
+        recovered = load_config(destination)
+        assert recovered.state_dir == destination / STATE and recovered.workspace_dir == destination / WORK
+        assert (SENTINEL in recovered.secret_values()) is sensitive
+        assert recovered.mcp_config_path.exists() is sensitive
+        assert (recovered.state_dir / "harness.json").is_file()
+        assert get_session_related_portfolio_ids(recovered.sessions_db, session) == (portfolio.id,)
+        assert files_digest(recovered.session_journal_dir) == original_journal
+        assert read_registry(recovered.state_dir / "skills.json") == records
+        assert files_digest(recovered.workspace_dir / "skills") == files_digest(config.workspace_dir / "skills")
+        assert (recovered.workspace_dir / "MEMORY.md").read_text() == "Original workspace note.\n"
+        assert (recovered.workspace_dir / strategy.name).read_bytes() == strategy.read_bytes()
+        assert (recovered.backtest_artifact_dir / "2025-study/result.json").read_bytes() == result.read_bytes()
+        recovered_core = open_core(root=destination)
+        assert await recovered_core.portfolios.list_ledger(portfolio.id) == ledger
+        assert (await recovered_core.portfolios.get_state(portfolio.id)).cash["CNY"] == Decimal("1234.5000")
+        assert files_digest(root) == baseline
+    assert not (home / ".investorch").exists()
+    return {
+        "status": "passed",
+        "scopes": ["core", "full"],
+        "host_modes": ["redacted", "sensitive"],
+        "source_unchanged": True,
+        "session_links": 1,
+        "ledger_entries": len(ledger),
+        "host_skills": len(records),
+        "excluded_job_directories": 2,
+    }
 
 
 def main() -> None:
-    executable = shutil.which("investorch-agent")
-    assert executable
-
-    def cli(home: Path, *args: str, expected_codes: tuple[int, ...] = (0,)) -> dict:
-        result = subprocess.run(
-            [executable, *args],
-            env={**os.environ, "HOME": str(home)},
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-        assert result.returncode in expected_codes, result.stderr
-        return json.loads(result.stdout)
-
-    report = {
-        "source": "explicit model configuration and literal historical Portfolio SQL fixtures",
-        "provider_requests": 0,
-        "checks": {},
-    }
-    checks = report["checks"]
-    with tempfile.TemporaryDirectory(prefix="investorch-management-qualification-") as temporary:
-        base = Path(temporary)
-        bad_home = configured_home(base, "bad-config")
-        bad_root = bad_home / ".investorch"
-        (bad_root / "investorch.toml").write_text("[broken TOML")
-        before = files_digest(bad_root)
-        with running_web(executable, bad_home) as (_, origin):
-            assert request(origin, "/api/setup/state")["status"] == "recovery_required"
-            assert b"<html" in request(origin, "/setup")
-        assert files_digest(bad_root) == before
-        checks["invalid_toml"] = "HTTP recovery; source files unchanged"
-
-        for version in range(1, 7):
-            home = configured_home(base, f"portfolio-v{version}")
-            root = home / ".investorch"
-            database = root / "state/portfolio.db"
-            historical_database(database, min(version, 2) if version == 6 else version, paired_session=True)
-            if version == 6:
-                init_portfolio_storage(database)
-            before = sql_economics(database)
-            if version in (3, 4, 5):
-                raw_before = files_digest(root)
-                with running_web(executable, home) as (_, origin):
-                    assert request(origin, "/api/setup/state")["status"] == "recovery_required"
-                assert files_digest(root) == raw_before
-                migration = cli(home, "migrate", "portfolio", "--database", str(database))
-                assert migration["archive_path"] and Path(migration["archive_path"]).is_dir()
-            with running_web(executable, home) as (_, origin):
-                assert request(origin, "/api/setup/state")["status"] == "ready"
-                assert request(origin, "/api/portfolios")["portfolios"]
-            after = sql_economics(database)
-            assert before == after, f"v{version} economics changed"
-            with closing(sqlite3.connect(database)) as connection:
-                assert connection.execute("PRAGMA user_version").fetchone() == (6,)
-            checks[f"portfolio_v{version}"] = "ready on v6; fixture financial rows preserved"
-
-        active_home = configured_home(base, "active-v5")
-        active_root = active_home / ".investorch"
-        active_db = active_root / "state/portfolio.db"
-        historical_database(active_db, 5, paired_session=True)
-        with closing(sqlite3.connect(active_db)) as connection:
-            connection.execute(
-                "UPDATE live_deployments SET status = 'ACTIVE' "
-                "WHERE deployment_id = (SELECT deployment_id FROM live_deployments ORDER BY deployment_id LIMIT 1)"
-            )
-            connection.commit()
-        before = files_digest(active_root)
-        with running_web(executable, active_home) as (_, origin):
-            assert request(origin, "/api/setup/state")["status"] == "recovery_required"
-        blocked = cli(
-            active_home, "migrate", "portfolio", "--database", str(active_db), "--dry-run", expected_codes=(1,)
-        )
-        assert not blocked["safe"]
-        assert files_digest(active_root) == before
-        checks["active_legacy_live"] = "HTTP recovery; migration blocked; source files unchanged"
-
-        for failure in ("unknown_schema", "corrupt_database"):
-            home = configured_home(base, failure)
-            root = home / ".investorch"
-            database = root / "state/portfolio.db"
-            historical_database(database, 2, paired_session=True)
-            if failure == "unknown_schema":
-                with closing(sqlite3.connect(database)) as connection:
-                    connection.execute("PRAGMA user_version=99")
-            else:
-                database.write_bytes(b"not a SQLite database")
-            before = files_digest(root)
-            with running_web(executable, home) as (_, origin):
-                assert request(origin, "/api/setup/state")["status"] == "recovery_required"
-            assert files_digest(root) == before
-            checks[failure] = "HTTP recovery; source files unchanged"
-
-        for missing in ("sessions_db", "portfolio_db"):
-            home = configured_home(base, f"missing-{missing}")
-            root = home / ".investorch"
-            config = load_config(root)
-            initialize(config)
-            getattr(config, missing).unlink()
-            before = files_digest(root)
-            with running_web(executable, home) as (_, origin):
-                assert request(origin, "/api/setup/state")["status"] == "recovery_required"
-            assert files_digest(root) == before
-            checks[f"missing_{missing}"] = "HTTP recovery; missing database not recreated; source files unchanged"
-
-        source_home = configured_home(base, "backup-source")
-        source_root = source_home / ".investorch"
-        config = load_config(source_root)
-        initialize(config)
-        historical = base / "fixture-portfolio.db"
-        historical_database(historical, 2)
-        cli(source_home, "migrate", "portfolio", "--database", str(historical))
-        shutil.copyfile(historical, config.portfolio_db)
-        create_session(config.sessions_db, "recovery-session")
-        set_session_title(config.sessions_db, "recovery-session", "Recovery qualification")
-        (config.session_journal_dir / "recovery-session.jsonl").write_text(
-            '{"type":"user_message","text":"qualification note"}\n'
-        )
-        SkillOperations(config=config).set_enabled("skill-creator", False)
-        (config.workspace_dir / "strategy.py").write_text("print('qualification')\n")
-        original = files_digest(source_root)
-        cli(source_home, "doctor", "--root", str(source_root), "--json", expected_codes=(0, 1))
-        assert files_digest(source_root) == original
-        checks["doctor_readonly"] = "real CLI; all source hashes unchanged"
-        archive = base / "recovery.zip"
-        cli(source_home, "backup", "create", "--root", str(source_root), "--output", str(archive))
-        manifest = cli(source_home, "backup", "verify", str(archive))["manifest"]
-        restored_root = base / "restored"
-        doc = (PROJECT / "docs/Backup_and_Recovery.md").read_text()
-        restore_script = doc.split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
-        subprocess.run(
-            [sys.executable, "-", str(archive), str(restored_root)],
-            input=restore_script,
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=30,
-        )
-        restored = load_config(restored_root)
-        assert get_session(restored.sessions_db, "recovery-session") == get_session(
-            config.sessions_db, "recovery-session"
-        )
-        for portfolio in list_portfolios(config.portfolio_db):
-            assert list_ledger_entries(restored.portfolio_db, portfolio.id) == list_ledger_entries(
-                config.portfolio_db, portfolio.id
-            )
-        assert not SkillOperations(config=restored).inspect("skill-creator")["enabled"]
-        assert files_digest(config.workspace_dir) == files_digest(restored.workspace_dir)
-        assert files_digest(config.session_journal_dir) == files_digest(restored.session_journal_dir)
-        assert not restored.secrets and not restored.mcp_config_path.exists()
-        assert files_digest(source_root) == original
-        cli(source_home, "doctor", "--root", str(restored_root), "--json", expected_codes=(0, 1))
-        checks["restored_doctor"] = "real CLI; no errors, expected missing-credential/data/WAL warnings"
-        checks["backup_restore"] = (
-            f"documented recipe restored {len(manifest['files'])} files; Session/ledger/Skills/Workspace equal"
-        )
-    print(json.dumps(report, indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--evidence-dir", type=Path)
+    options = parser.parse_args()
+    with TemporaryDirectory(prefix="harness-storage-") as temporary:
+        report = asyncio.run(qualify(Path(temporary).resolve()))
+    encoded = json.dumps(report, indent=2) + "\n"
+    if options.evidence_dir:
+        options.evidence_dir.mkdir(parents=True, exist_ok=True)
+        (options.evidence_dir / "storage.json").write_text(encoded)
+    print(encoded, end="")
 
 
 if __name__ == "__main__":

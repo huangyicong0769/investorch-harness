@@ -5,8 +5,9 @@ from pathlib import Path
 from typing import Any
 
 import tomlkit
+from investorch.api import init_core
 
-from investorch_harness.config import REQUIRED_AGENT_ROLES, AppConfig, load_config
+from investorch_harness.config import REQUIRED_AGENT_ROLES, AppConfig, host_fields, is_core_key, load_config
 from investorch_harness.initializer import initialize
 
 
@@ -47,8 +48,16 @@ def make_test_config(
     merge(local, overrides or {})
     merge(data, local)
     if overrides:
-        root.mkdir(parents=True)
-        (root / "investorch.toml").write_text(tomlkit.dumps(local), encoding="utf-8")
+        core = init_core(root=root)
+        business = {
+            f"{section}.{key}": value
+            for section, values in local.items()
+            for key, value in values.items()
+            if is_core_key(f"{section}.{key}")
+        }
+        if business:
+            core.settings.update_many(business)
+        (root / "investorch.toml").write_text(tomlkit.dumps(host_fields(local)), encoding="utf-8")
         config = load_config(root=root)
     else:
         config = AppConfig(data, local_overrides=local)

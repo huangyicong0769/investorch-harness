@@ -31,7 +31,8 @@ from .continuation import MainRunSession
 from .usage import TokenUsage, UsageHandler, UsageTracker
 
 if TYPE_CHECKING:
-    from investorch_harness.application.portfolios import PortfolioOperations
+    from investorch.api import PortfolioOperations
+
     from investorch_harness.application.skills import SkillOperations
     from investorch_harness.runtime.control import RunControl
 

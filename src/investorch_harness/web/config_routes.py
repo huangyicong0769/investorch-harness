@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, StrictBool
 
-from investorch_harness.config import AppConfig, ConfigError
+from investorch_harness.config import AppConfig, ConfigError, is_core_key
 from investorch_harness.storage.sessions import session_model_references
 
 from .errors import APIError
@@ -96,7 +96,10 @@ def require_unused_connections(
 
 @router.get("")
 async def read_config(request: Request) -> dict[str, Any]:
-    config = available_config(request)
+    try:
+        config = available_config(request).snapshot()
+    except ConfigError as exc:
+        raise APIError(409, "recovery_required", str(exc)) from None
     values = config.public(saved=True)
     values.pop("secrets", None)
     overrides = config.override_keys()
@@ -107,6 +110,14 @@ async def read_config(request: Request) -> dict[str, Any]:
         "values": values,
         "secrets": {name: {"configured": present} for name, present in config.secret_status().items()},
         "overrides": overrides,
+        "core_keys": [
+            f"{section}.{name}"
+            for section, fields in values.items()
+            if isinstance(fields, dict)
+            for name in fields
+            if is_core_key(f"{section}.{name}")
+        ],
+        "pending_restart": config.pending_restart() if request.app.state.host else [],
         "missing": config.readiness(saved=True),
     }
 

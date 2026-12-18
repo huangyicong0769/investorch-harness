@@ -7,22 +7,25 @@ from functools import partial
 from agents import RunContextWrapper
 from agents.decorators import tool as sdk_tool
 from agents.exceptions import ModelBehaviorError
+from investorch.api import (
+    BacktestDataError,
+    BacktestStrategyError,
+    PortfolioOperationError,
+    PortfolioStorageError,
+    unwrap_backtest_error,
+)
 from pydantic import ValidationError
 
 from investorch_harness.context import AgentContext
-from investorch_harness.portfolio.schema import PortfolioStorageError
 
 
 def format_tool_error(context: RunContextWrapper[AgentContext], error: Exception) -> str:
     """Expose corrective errors without SDK validation inputs or credentials."""
     # Application initialization imports the Agent's tools before its services.
-    from rqalpha.utils.exception import CustomException
 
     from investorch_harness.application.messaging import MessageSendError
-    from investorch_harness.application.portfolios import PortfolioOperationError
     from investorch_harness.application.session_queries import SessionReadError
     from investorch_harness.application.spawning import SpawnError
-    from investorch_harness.backtest.errors import BacktestDataError, BacktestStrategyError
     from investorch_harness.runtime import RunCapacityExceededError
 
     validation = error.__cause__ if isinstance(error, ModelBehaviorError) else error
@@ -32,10 +35,9 @@ def format_tool_error(context: RunContextWrapper[AgentContext], error: Exception
         message = f"Invalid JSON input: {details}"
     elif isinstance(error, ModelBehaviorError):
         message = str(error).split(":", 1)[0]
-    elif isinstance(error, CustomException) and isinstance(error.error.exc_val, Exception):
+    elif (cause := unwrap_backtest_error(error)) is not error:
         # The wrapper's repr includes strategy source and locals. Pass through
         # the original exception instead, keeping its type and message intact.
-        cause = error.error.exc_val
         message = f"{type(cause).__name__}: {cause}"
     elif isinstance(
         error,

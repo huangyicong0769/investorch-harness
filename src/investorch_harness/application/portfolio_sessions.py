@@ -3,12 +3,13 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 
+from investorch.api import PortfolioOperations
+
 from investorch_harness.context import AppState
 from investorch_harness.inputs import UserInput
 from investorch_harness.runtime import AgentRuntime
 
 from .interaction import current_run_defaults
-from .portfolios import PortfolioOperations
 from .sessions import SessionOperations
 
 NEW_PORTFOLIO_STARTER_INSTRUCTION = """Guide the user through creating a new Portfolio and any necessary initialization.

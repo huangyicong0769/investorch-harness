@@ -7,12 +7,15 @@ import threading
 import tomllib
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import cache
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 import tomlkit
+from investorch.api import ConfigChangedError, CoreConfig, CoreSettings, InstanceError
+from investorch.api import ConfigError as CoreConfigError
 from pydantic import ValidationError
 
 from investorch_harness.config_schema import (
@@ -92,14 +95,52 @@ def _validated(data: dict[str, Any]) -> dict[str, Any]:
         raise ConfigError("; ".join(f"{item['path']}: {item['message']}" for item in fields), errors=fields) from None
 
 
+def is_core_key(key: str) -> bool:
+    """Route individual leaves even when their TOML section also contains host settings."""
+    return key.startswith(("backtest.", "portfolio_tools.")) or key in {
+        "cnequity.config_path",
+        "paths.workspace",
+        "paths.state",
+    }
+
+
+def host_fields(values: dict[str, Any]) -> dict[str, Any]:
+    """Ignore the original legacy projection without rewriting the user's TOML."""
+    result = deepcopy(values)
+    for key in ("backtest", "portfolio_tools"):
+        result.pop(key, None)
+    for section in ("paths", "cnequity"):
+        if isinstance(result.get(section), dict):
+            for name in list(result[section]):
+                if is_core_key(f"{section}.{name}"):
+                    del result[section][name]
+    return result
+
+
+def _core_config(root: Path) -> CoreConfig:
+    try:
+        return CoreConfig.load(root)
+    except CoreConfigError as exc:
+        raise ConfigError(str(exc), errors=exc.errors) from None
+
+
 class AppConfig:
     def __init__(
-        self, data: dict[str, Any], *, local_overrides: dict[str, Any] | None = None, source_bytes: bytes | None = None
+        self,
+        data: dict[str, Any],
+        *,
+        local_overrides: dict[str, Any] | None = None,
+        source_bytes: bytes | None = None,
+        core: CoreConfig | None = None,
     ) -> None:
         self._data = _validated(data)
         self.root = Path(self._data["paths"]["root"])
         self._saved_data = deepcopy(self._data)
-        self._overrides = deepcopy(local_overrides or {})
+        self._core = core or _core_config(self.root)
+        self._active_core = self._core
+        self._overrides = host_fields(local_overrides or {})
+        self._temporary_core: dict[str, Any] = {}
+        self._snapshot = False
         self._source_bytes = source_bytes
         self._lock = threading.RLock()
 
@@ -113,11 +154,11 @@ class AppConfig:
 
     @property
     def workspace_dir(self) -> Path:
-        return self._resolve_root_path("paths.workspace")
+        return self._active_core.workspace_dir
 
     @property
     def state_dir(self) -> Path:
-        return self._resolve_root_path("paths.state")
+        return self._active_core.state_dir
 
     @property
     def background_job_dir(self) -> Path:
@@ -143,7 +184,7 @@ class AppConfig:
 
     @property
     def portfolio_db(self) -> Path:
-        return self.state_dir / "portfolio.db"
+        return self._active_core.portfolio_db
 
     @property
     def log_dir(self) -> Path:
@@ -346,7 +387,7 @@ class AppConfig:
         _set_config_value(document, _split_key(key), value)
         encoded = tomlkit.dumps(document).encode()
         overrides = _local_data(encoded, self.root_config_path)
-        saved = _effective(self.root, overrides)
+        saved = _effective(self.root, overrides, self._core)
         active = deepcopy(self._data)
         _set_config_value(active, _split_key(key), value)
         active = _validated(active)
@@ -364,11 +405,57 @@ class AppConfig:
                 keys.extend(leaves(value, key) if isinstance(value, dict) else [key])
             return keys
 
-        return leaves(self._overrides)
+        return leaves(self._overrides) + self._core.override_keys()
+
+    def bind_core(self, core: CoreConfig) -> None:
+        """Bind paths once at startup. A running host retains its active data source."""
+        with self._lock:
+            if self._active_core.public()["paths"] != core.public()["paths"]:
+                raise ConfigError("Core paths changed before startup. Restart the application.")
+            self._active_core = self._core = core
+            self._data = _validated(_merge(self._data, core.public()))
+            self._saved_data = _validated(_merge(self._saved_data, core.public()))
+
+    def _read_core_changes(self) -> None:
+        if self._snapshot:
+            return
+        try:
+            self._core.check_current()
+        except ConfigChangedError:
+            if not self._core.root_config_path.is_file():
+                raise ConfigError("Missing core.toml. Stop the application and restore the instance.") from None
+            self._apply_core(_core_config(self.root), self._temporary_core)
+        except CoreConfigError as exc:
+            raise ConfigError(str(exc), errors=exc.errors) from None
+
+    def _active_values(self, values: dict[str, Any], temporary: dict[str, Any]) -> dict[str, Any]:
+        """Compose a coherent operation view with startup paths and local hot overrides."""
+        active = _merge(self._data, values)
+        for key in _restart_keys():
+            _set_config_value(active, _split_key(key), self._active_core[key])
+        for key, value in temporary.items():
+            _set_config_value(active, _split_key(key), value)
+        return _validated(active)
+
+    def _apply_core(self, core: CoreConfig, temporary: dict[str, Any]) -> None:
+        values = core.public()
+        active = self._active_values(values, temporary)
+        saved = _validated(_merge(self._saved_data, values))
+        self._data, self._saved_data = active, saved
+        self._temporary_core, self._core = temporary, core
+
+    def pending_restart(self) -> list[str]:
+        return sorted(key for key in _restart_keys() if self._core[key] != self._active_core[key])
 
     def snapshot(self) -> AppConfig:
         with self._lock:
-            result = AppConfig(self._data, local_overrides=self._overrides, source_bytes=self._source_bytes)
+            self._read_core_changes()
+            result = AppConfig(
+                self._data, local_overrides=self._overrides, source_bytes=self._source_bytes, core=self._core
+            )
+            result._active_core = self._active_core
+            result._temporary_core = self._temporary_core.copy()
+            result._snapshot = True
             result._saved_data = deepcopy(self._saved_data)
             return result
 
@@ -378,7 +465,32 @@ class AppConfig:
             current = self.root_config_path.read_bytes() if self.root_config_path.exists() else None
             if current != self._source_bytes:
                 raise ConfigError("Configuration changed outside this instance; restart before starting the Host")
+            self._read_core_changes()
+            if self.pending_restart():
+                raise ConfigError("Core settings changed during Setup. Restart before starting the Host.")
             self._data = deepcopy(self._saved_data)
+
+    def backup_config(self) -> CoreConfig:
+        """Return the Core snapshot matching this host's offline settings."""
+        with self._lock:
+            self._core.check_current()
+            current = self.root_config_path.read_bytes() if self.root_config_path.is_file() else None
+            if current != self._source_bytes or self.pending_restart():
+                raise ConfigError("Settings changed. Reopen the offline instance before creating a full backup.")
+            return self._core
+
+    def reserve_job_directory(self, value: str) -> None:
+        """Keep host process output out of Core backups even after the host is removed."""
+        if value == config_field_metadata("execution.background_job_dir")["default"]:
+            return
+        if {"paths.workspace", "paths.state"}.intersection(self.pending_restart()):
+            raise ConfigError("Restart after changing shared paths before choosing a job directory.")
+        from investorch.api import reserve_workspace_path
+
+        try:
+            reserve_workspace_path(self._core, value)
+        except (ValueError, InstanceError) as exc:
+            raise ConfigError(str(exc)) from None
 
     def ensure_local_file(self) -> bool:
         with self._lock:
@@ -422,12 +534,44 @@ class AppConfig:
         if any(a != b and b.startswith(a + ".") for a in keys for b in keys):
             raise ConfigError("Configuration changes must not contain overlapping keys")
 
+        owners = {is_core_key(key) for key in keys}
+        if len(owners) != 1:
+            raise ConfigError("Save Core and Harness settings separately. No settings were changed.")
+        if True in owners:
+            self._update_core(changes, persist=persist, reset_keys=reset_keys)
+        else:
+            self._update_host(changes, persist=persist, reset_keys=reset_keys, modes=modes)
+        return _receipt(modes, persist)
+
+    def _update_core(self, changes: dict[str, Any], *, persist: bool, reset_keys: list[str] | None) -> None:
+        if not persist:
+            self._read_core_changes()
+            self._apply_core(self._core, {**self._temporary_core, **changes})
+            return
+        temporary = self._temporary_core.copy()
+        candidate = self._core.public()
+        for key in [*changes, *(reset_keys or [])]:
+            temporary.pop(key, None)
+            value = changes[key] if key in changes else config_field_metadata(key)["default"]
+            _set_config_value(candidate, _split_key(key), value)
+        # Verify combinations with process-only overrides before anything reaches disk.
+        self._active_values(candidate, temporary)
+        try:
+            core = CoreSettings(self._core).update_many(changes, reset_keys=reset_keys)
+        except (CoreConfigError, InstanceError) as exc:
+            raise ConfigError(str(exc), errors=getattr(exc, "errors", [])) from None
+        self._apply_core(core, temporary)
+
+    def _update_host(
+        self, changes: dict[str, Any], *, persist: bool, reset_keys: list[str] | None, modes: dict[str, str]
+    ) -> None:
+        keys = list(modes)
         overrides = deepcopy(self._overrides)
         for key, value in changes.items():
             _set_config_value(overrides, _split_key(key), value)
         for key in reset_keys or []:
             _delete_config_value(overrides, _split_key(key))
-        saved = _effective(self.root, overrides) if persist else deepcopy(self._saved_data)
+        saved = _effective(self.root, overrides, self._core) if persist else deepcopy(self._saved_data)
         for connection, model in saved["models"].items():
             name = model["api_key_secret"]
             previous = self._saved_data["models"].get(connection, {}).get("api_key_secret")
@@ -464,28 +608,46 @@ class AppConfig:
                 _delete_config_value(document, _split_key(key))
             # TOML has no null: null clears a nullable override to its Schema default.
             encoded = tomlkit.dumps(document).encode()
-            roundtrip = _effective(self.root, _local_data(encoded, self.root_config_path))
+            roundtrip = _effective(self.root, _local_data(encoded, self.root_config_path), self._core)
             if roundtrip != saved:
                 raise ConfigError("Use reset to remove an override; null must resolve to the Schema default")
+            if "execution.background_job_dir" in keys:
+                self.reserve_job_directory(active["execution"]["background_job_dir"])
             _atomic_write(self.root_config_path, encoded)
             self._source_bytes = encoded
             self._saved_data = saved
             self._overrides = _local_data(encoded, self.root_config_path)
+        elif "execution.background_job_dir" in keys:
+            self.reserve_job_directory(active["execution"]["background_job_dir"])
         self._data = active
-        fields = {
-            key: {"applied": mode == "hot", "requires_restart": mode == "restart_required"}
-            for key, mode in modes.items()
-        }
-        return {
-            "updated": keys,
-            "persisted": persist,
-            "applied": all(v["applied"] for v in fields.values()),
-            "requires_restart": any(v["requires_restart"] for v in fields.values()),
-            "fields": fields,
-        }
 
     def _resolve_root_path(self, key: str) -> Path:
         return resolve_under_root(self.root, self[key], key)
+
+
+def _receipt(modes: dict[str, str], persist: bool) -> dict[str, Any]:
+    keys = list(modes)
+    fields = {
+        key: {"applied": mode == "hot", "requires_restart": mode == "restart_required"} for key, mode in modes.items()
+    }
+    return {
+        "updated": keys,
+        "persisted": persist,
+        "applied": all(v["applied"] for v in fields.values()),
+        "requires_restart": any(v["requires_restart"] for v in fields.values()),
+        "fields": fields,
+    }
+
+
+@cache
+def _restart_keys() -> tuple[str, ...]:
+    schema = CoreSettings.schema()
+    return tuple(
+        f"{section}.{key}"
+        for section, reference in schema["properties"].items()
+        for key, leaf in schema["$defs"][reference["$ref"].split("/")[-1]]["properties"].items()
+        if leaf.get("apply_mode") in {"restart_required", "immutable"}
+    )
 
 
 def load_config(root: Path | None = None) -> AppConfig:
@@ -498,8 +660,9 @@ def load_config(root: Path | None = None) -> AppConfig:
     path = root / "investorch.toml"
     source = path.read_bytes() if path.exists() else None
     overrides = _local_data(source, path) if source is not None else {}
-    data = _effective(root, overrides)
-    return AppConfig(data, local_overrides=overrides, source_bytes=source)
+    core = _core_config(root)
+    data = _effective(root, overrides, core)
+    return AppConfig(data, local_overrides=overrides, source_bytes=source, core=core)
 
 
 def _read_toml_bytes(source: bytes, path: Path) -> dict[str, Any]:
@@ -521,12 +684,12 @@ def _local_data(source: bytes, path: Path) -> dict[str, Any]:
         )
     if isinstance(data.get("paths"), dict) and "root" in data["paths"]:
         raise ConfigError("paths.root cannot be redirected by Local TOML")
-    return data
+    return host_fields(data)
 
 
-def _effective(root: Path, overrides: dict[str, Any]) -> dict[str, Any]:
+def _effective(root: Path, overrides: dict[str, Any], core: CoreConfig) -> dict[str, Any]:
     defaults = AppConfigSchema(paths={"root": str(root)}).model_dump()
-    return _validated(_merge(defaults, overrides))
+    return _validated(_merge(defaults, overrides, core.public()))
 
 
 def _merge(*configs: dict[str, Any]) -> dict[str, Any]:

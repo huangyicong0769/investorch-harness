@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import os
 import platform
 import sqlite3
@@ -12,10 +11,11 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
+from investorch.api import doctor_checks as core_diagnostics
+
 from investorch_harness.config import REQUIRED_AGENT_ROLES, AppConfig, ConfigError, load_config
+from investorch_harness.initializer import check_host_state
 from investorch_harness.mcp import read_mcp_server_configs
-from investorch_harness.portfolio.migration import migrate_portfolio
-from investorch_harness.portfolio.schema import PortfolioStorageError
 from investorch_harness.skills.bundled import BUNDLED_ROOT
 from investorch_harness.skills.registry import read_registry
 from investorch_harness.skills.validation import validate_skill
@@ -55,7 +55,7 @@ def doctor_checks(root: Path | None = None, upgrade: bool = False) -> list[dict[
     add(
         "package",
         "ok" if package_version != "unknown" else "warning",
-        f"InvestOrch {package_version}",
+        f"InvestOrch Harness {package_version}",
         f"Python {platform.python_version()}",
     )
     static = Path(__file__).parent / "web" / "static" / "index.html"
@@ -63,8 +63,11 @@ def doctor_checks(root: Path | None = None, upgrade: bool = False) -> list[dict[
         "web_assets",
         "ok" if static.is_file() else "error",
         "WebUI assets available" if static.is_file() else "WebUI assets missing",
-        remediation="Reinstall a complete InvestOrch package." if not static.is_file() else "",
+        remediation="Reinstall a complete investorch-harness package." if not static.is_file() else "",
     )
+    for check in core_diagnostics(root=root):
+        code = check["code"]
+        checks.append({**check, "code": f"core_{code}" if code in {"config", "package", "filesystem"} else code})
     config = None
     local = root / "investorch.toml"
     try:
@@ -117,7 +120,7 @@ def doctor_checks(root: Path | None = None, upgrade: bool = False) -> list[dict[
         add("credentials", "unknown", "Credential presence unavailable", "Repair configuration first.")
 
     if config is None:
-        for code in ("sessions", "portfolio_schema", "skills", "mcp", "rqalpha", "cnequity", "filesystem"):
+        for code in ("sessions", "journal", "skills", "mcp", "filesystem"):
             add(
                 code,
                 "unknown",
@@ -130,12 +133,7 @@ def doctor_checks(root: Path | None = None, upgrade: bool = False) -> list[dict[
         _integration_checks(config, add)
         inaccessible = []
         missing_paths = []
-        for label, path in (
-            ("root", root),
-            ("workspace", config.workspace_dir),
-            ("state", config.state_dir),
-            ("logs", config.log_dir),
-        ):
+        for label, path in (("logs", config.log_dir),):
             if not path.exists():
                 missing_paths.append(label)
             elif not path.is_dir() or not os.access(path, os.R_OK | os.W_OK | os.X_OK):
@@ -161,79 +159,72 @@ def doctor_checks(root: Path | None = None, upgrade: bool = False) -> list[dict[
             else "Local upgrade checks passed",
             "This preflight did not modify local state or test network connectivity.",
             "Stop InvestOrch, create and verify an offline backup; follow migration and Skill update guidance, then restart. "
-            "doctor and upgrade check are read-only; backup create, migrate portfolio and --update write files.",
+            "Use investorch migrate instance or investorch migrate portfolio for Core. Use investorch-agent migrate sessions for the host.",
         )
     return checks
 
 
 def _storage_checks(config: AppConfig, add: Any) -> None:
-    sessions, portfolio = config.sessions_db, config.portfolio_db
-    existing_state = (
-        sessions.exists()
-        or portfolio.exists()
-        or (config.state_dir / "skills.json").exists()
-        or any(config.session_journal_dir.glob("*.jsonl"))
-    )
-    for code, path in (("sessions", sessions), ("portfolio_schema", portfolio)):
+    directory = config.session_journal_dir
+    if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+        add("journal", "error", "Invalid Session journal directory", remediation="Restore a verified full backup.")
+    elif not directory.exists():
+        add(
+            "journal",
+            "warning",
+            "Session journal directory is missing",
+            remediation="Review Setup or restore the directory.",
+        )
+    else:
+        files = list(directory.glob("*.jsonl"))
+        invalid = sum(path.is_symlink() or not path.is_file() or not os.access(path, os.R_OK) for path in files)
+        add(
+            "journal",
+            "error" if invalid else "ok",
+            "Session journal file accessibility",
+            files=len(files),
+            invalid=invalid,
+        )
+    path = config.sessions_db
+    try:
+        check_host_state(config)
         if not path.exists():
             add(
-                code,
-                "error" if existing_state else "warning",
-                "An existing instance is missing a database" if existing_state else "Database has not been created",
-                remediation=f"Preserve existing state and restore {path} from a verified offline backup."
-                if existing_state
-                else "Complete Setup for a new installation.",
+                "sessions",
+                "warning",
+                "Host has not been initialized",
+                remediation="Run investorch-agent web to complete Setup.",
             )
-            continue
-        try:
-            with path.open("rb") as stream:
-                header = stream.read(20)
-            if header[18:20] == b"\x02\x02" or Path(str(path) + "-wal").exists():
-                add(
-                    code,
-                    "unknown",
-                    "WAL database check skipped",
-                    "A read-only SQLite connection can modify WAL sidecars.",
-                    "Stop all writers, checkpoint and switch to journal_mode=DELETE with the owning application, then rerun doctor.",
-                )
-                continue
-            if code == "portfolio_schema":
-                report = migrate_portfolio(path, dry_run=True)
-                add(
-                    code,
-                    "error" if not report.safe else "ok" if report.source_schema_version == 6 else "warning",
-                    "Portfolio migration blocked"
-                    if not report.safe
-                    else f"Portfolio schema v{report.source_schema_version}",
-                    report.reason or report.validation_summary,
-                    "Stop legacy live deployments using the old version before migration."
-                    if not report.safe
-                    else "Back up offline, then run investorch-agent migrate portfolio (writes files)."
-                    if report.source_schema_version != 6
-                    else "",
-                    source_schema_version=report.source_schema_version,
-                    target_schema_version=report.target_schema_version,
-                    safe=report.safe,
-                )
-            else:
-                with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as connection:
-                    if connection.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
-                        raise sqlite3.DatabaseError("Integrity check failed")
-                    require_session_format(connection)
-                    connection.execute("SELECT session_id, created_at, updated_at FROM agent_sessions LIMIT 0")
-                    connection.execute("SELECT session_id, message_data FROM agent_messages LIMIT 0")
-                    connection.execute("SELECT session_id, title, archived_at FROM extra_session_metadata LIMIT 0")
-                    connection.execute("SELECT session_id, branch_from_session_id FROM session_lineage LIMIT 0")
-                add(code, "ok", "Session schema and basic integrity passed")
-        except SessionFormatError as exc:
-            add(code, "error", str(exc))
-        except (OSError, sqlite3.Error, PortfolioStorageError):
+            return
+        with path.open("rb") as stream:
+            header = stream.read(20)
+        if header[18:20] == b"\x02\x02" or any(Path(str(path) + suffix).exists() for suffix in ("-wal", "-journal")):
             add(
-                code,
-                "error",
-                "Database cannot be read or its schema is invalid",
-                remediation="Keep the original database; restore a verified backup or inspect it offline with its original application version.",
+                "sessions",
+                "unknown",
+                "Live or WAL Session database check skipped",
+                "A read-only SQLite connection can modify sidecars.",
+                "Stop writers before inspecting a backup of this database.",
             )
+            return
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as connection:
+            if connection.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+                raise sqlite3.DatabaseError("Integrity check failed")
+            require_session_format(connection)
+            connection.execute("SELECT session_id, created_at, updated_at FROM agent_sessions LIMIT 0")
+            connection.execute("SELECT session_id, message_data FROM agent_messages LIMIT 0")
+            connection.execute("SELECT session_id, title, archived_at FROM extra_session_metadata LIMIT 0")
+            connection.execute("SELECT session_id, branch_from_session_id FROM session_lineage LIMIT 0")
+        add("sessions", "ok", "Session schema and basic integrity passed")
+    except (ConfigError, SessionFormatError) as exc:
+        add("sessions", "error", str(exc))
+    except (OSError, sqlite3.Error):
+        add(
+            "sessions",
+            "error",
+            "Session database cannot be read or its schema is invalid",
+            remediation="Restore a verified full backup or inspect a copy offline with the original application version.",
+        )
 
 
 def _skill_checks(registry: Path, root: Path, add: Any) -> None:
@@ -306,40 +297,4 @@ def _integration_checks(config: Any, add: Any) -> None:
             "error",
             "MCP configuration is invalid",
             remediation="Repair mcp.toml in Settings Integrations; no server connection was attempted.",
-        )
-    available = importlib.util.find_spec("rqalpha") is not None
-    bundle = config.rqalpha_bundle_dir
-    try:
-        present = bundle.is_dir() and any(bundle.iterdir())
-        add(
-            "rqalpha",
-            "unknown" if available and present else "warning",
-            "RQAlpha dependency and bundle present; data not loaded"
-            if available and present
-            else "RQAlpha dependency or bundle is missing",
-            "Bundle existence only; market coverage has not been validated.",
-            "Use rqalpha download-bundle after reviewing its download and disk requirements." if not present else "",
-            dependency_available=available,
-            bundle_present=present,
-        )
-    except OSError:
-        add(
-            "rqalpha",
-            "error",
-            "RQAlpha bundle cannot be read",
-            remediation="Check bundle directory permissions; no download was attempted.",
-        )
-    if not config["backtest.use_cnequity"]:
-        add("cnequity", "disabled", "CNEquity is disabled")
-    else:
-        available = importlib.util.find_spec("cnequity") is not None
-        present = config.cnequity_config_path.is_file()
-        add(
-            "cnequity",
-            "unknown" if available and present else "warning",
-            "CNEquity configured; connectivity not tested"
-            if available and present
-            else "CNEquity dependency or configuration is missing",
-            dependency_available=available,
-            config_present=present,
         )

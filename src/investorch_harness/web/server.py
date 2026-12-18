@@ -40,7 +40,16 @@ WEB_HOST = "127.0.0.1"
 
 def _recovery_reason(config: AppConfig) -> str | None:
     for check in doctor_checks(config.root):
-        if check["code"] not in {"config", "sessions", "portfolio_schema", "filesystem", "skills"}:
+        if check["code"] not in {
+            "config",
+            "sessions",
+            "journal",
+            "portfolio_schema",
+            "filesystem",
+            "skills",
+            "core_config",
+            "core_filesystem",
+        }:
             continue
         if check["status"] == "error":
             return f"{check['summary']}. {check['remediation']} Run investorch-agent doctor for details."
@@ -50,7 +59,7 @@ def _recovery_reason(config: AppConfig) -> str | None:
             except (ValueError, OSError):
                 return "Installed Skills cannot be loaded. Inspect System Status and run investorch-agent doctor; repair the reported issue, then restart InvestOrch."
         if check["code"] == "portfolio_schema" and check.get("source_schema_version") in (3, 4, 5):
-            return "This Portfolio database requires explicit migration. Stop InvestOrch, back up offline, then run investorch-agent migrate portfolio."
+            return "This Portfolio database requires explicit migration. Stop InvestOrch, back up offline, then run investorch migrate portfolio."
     return None
 
 
@@ -134,7 +143,7 @@ def create_web_app(
                                 await start_host()
                     except APIError:
                         pass  # Keep diagnostics available after a failed Host start.
-                    except SessionFormatError as exc:
+                    except (SessionFormatError, ConfigError) as exc:
                         app.state.recovery_error = str(exc)
                     except Exception as exc:
                         logger.error("Instance initialization failed (%s)", type(exc).__name__)

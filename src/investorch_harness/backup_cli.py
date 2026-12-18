@@ -5,7 +5,10 @@ import json
 import sys
 from pathlib import Path
 
-from investorch_harness.backup import BackupError, create_backup, verify_backup
+from investorch.api import ConfigError as CoreConfigError
+from investorch.api import InstanceError
+
+from investorch_harness.backup import BackupError, create_backup, restore_backup, verify_backup
 from investorch_harness.config import ConfigError, load_config
 
 
@@ -19,8 +22,15 @@ def run_backup_cli(arguments: list[str]) -> None:
     create.add_argument("--exclude-artifacts", action="store_true")
     verify = commands.add_parser("verify", help="Verify archive integrity without loading application configuration")
     verify.add_argument("archive", type=Path)
+    restore = commands.add_parser("restore", help="Restore a verified backup to a new empty root")
+    restore.add_argument("archive", type=Path)
+    restore.add_argument("--destination", type=Path, required=True)
     options = parser.parse_args(arguments)
     try:
+        if options.command == "restore":
+            manifest = restore_backup(options.archive, options.destination)
+            print(json.dumps(dict(restored=True, manifest=manifest), indent=2))
+            return
         if options.command == "verify":
             manifest = verify_backup(options.archive)
             print(json.dumps(dict(verified=True, manifest=manifest), indent=2))
@@ -41,6 +51,6 @@ def run_backup_cli(arguments: list[str]) -> None:
         for warning in result["manifest"]["warnings"]:
             print(warning, file=sys.stderr)
         print(json.dumps(result, indent=2))
-    except (BackupError, ConfigError, OSError) as exc:
+    except (BackupError, ConfigError, CoreConfigError, InstanceError, OSError) as exc:
         print(f"Backup failed: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc

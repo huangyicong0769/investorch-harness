@@ -8,6 +8,13 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
+from investorch.api import (
+    PortfolioNotFoundError,
+    serialize_ledger_entry,
+    serialize_portfolio,
+    serialize_portfolio_state,
+    serialize_portfolio_summary,
+)
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from investorch_harness.application import ApplicationHost, submit_user_input
@@ -23,13 +30,6 @@ from investorch_harness.images import (
 )
 from investorch_harness.inputs import normalize_user_input
 from investorch_harness.journal import JournalPage, read_session_journal_page
-from investorch_harness.portfolio import PortfolioNotFoundError
-from investorch_harness.portfolio_presentation import (
-    serialize_ledger_entry,
-    serialize_portfolio,
-    serialize_portfolio_state,
-    serialize_portfolio_summary,
-)
 from investorch_harness.presentation import (
     serialize_approval_request,
     serialize_background_job,

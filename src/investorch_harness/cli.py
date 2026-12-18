@@ -1,12 +1,12 @@
 import argparse
 import asyncio
 import json
-import os
 import sys
 from dataclasses import dataclass
+from importlib.metadata import version
 from pathlib import Path
 
-from investorch_harness.config import load_config
+from investorch_harness.config import ConfigError, load_config
 
 
 @dataclass(frozen=True)
@@ -24,7 +24,12 @@ def parse_startup_args(argv: list[str] | None = None) -> StartupOptions:
     parser = argparse.ArgumentParser(
         prog="investorch-agent",
         description="Run InvestOrch Agent.",
-        epilog="Other commands: investorch-agent web, data, doctor, upgrade check, backup, migrate portfolio",
+        epilog="Other commands: investorch-agent web, doctor, upgrade check, backup, migrate sessions. Use investorch for investment commands.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"investorch-harness {version('investorch-harness')} (investorch {version('investorch')})",
     )
     parser.add_argument("--update", action="store_true", help="Update bundled built-in Skills and exit.")
     parser.add_argument(
@@ -55,13 +60,6 @@ def parse_web_args(argv: list[str] | None = None) -> WebOptions:
     return WebOptions(port=args.port)
 
 
-def run_data_cli(args: list[str]) -> None:
-    config = load_config()
-    config.root.mkdir(parents=True, exist_ok=True)
-    os.chdir(config.root)
-    os.execv(sys.executable, [sys.executable, "-m", "cnequity", *args])
-
-
 def run_web_cli(args: list[str]) -> None:
     from investorch_harness.web import run_web
 
@@ -83,12 +81,13 @@ def run_diagnostics_cli(args: list[str], *, upgrade: bool = False) -> None:
     checks = doctor_checks(root=options.root, upgrade=upgrade)
     exit_code = doctor_exit_code(checks)
     if options.json:
-        print(json.dumps(dict(checks=checks, exit_code=exit_code), indent=2))
+        print(json.dumps(dict(scope="full", checks=checks, exit_code=exit_code), indent=2))
     else:
+        print("InvestOrch Harness and Core (full instance)")
         for check in checks:
             print(f"[{check['status'].upper()}] {check['code']}: {check['summary']}")
             for field in ("detail", "remediation"):
-                if check[field]:
+                if check.get(field):
                     print(f"  {check[field]}")
         print(f"Exit status: {exit_code} (0: healthy/disabled, 1: warning/unknown, 2: error)")
     raise SystemExit(exit_code)
@@ -109,18 +108,28 @@ def entrypoint() -> None:
         run_migration_cli(sys.argv[2:])
         return
     if len(sys.argv) >= 2 and sys.argv[1] == "data":
-        run_data_cli(sys.argv[2:])
-        return
+        raise SystemExit("Use investorch data to manage the optional data provider.")
     if len(sys.argv) >= 2 and sys.argv[1] == "web":
         run_web_cli(sys.argv[2:])
         return
 
     startup_options = parse_startup_args()
     if startup_options.update:
+        from investorch_harness.initializer import check_host_state
         from investorch_harness.skills.bundled import update_builtins
 
-        config = load_config()
-        result = update_builtins(config)
+        try:
+            config = load_config()
+            if not (config.root / "core.toml").is_file() or not config.sessions_db.is_file():
+                raise ConfigError(
+                    "A bound Harness instance is required. For a new installation, run investorch-agent web "
+                    "or investorch-agent --plain first. For legacy data, back up offline and run "
+                    "investorch migrate instance --dry-run. Restore any missing Session database before updating."
+                )
+            check_host_state(config)
+            result = update_builtins(config)
+        except (ValueError, OSError) as exc:
+            raise SystemExit(f"Skill update failed: {exc}") from None
         print(
             f"Built-in Skills updated: installed={result['installed']} "
             f"updated={result['updated']} unchanged={result['unchanged']}"
@@ -130,8 +139,7 @@ def entrypoint() -> None:
 
     from investorch_harness.app import run_app
 
-    asyncio.run(
-        run_app(
-            plain=startup_options.plain,
-        )
-    )
+    try:
+        asyncio.run(run_app(plain=startup_options.plain))
+    except ConfigError as exc:
+        raise SystemExit(f"{exc} Run investorch-agent doctor for details.") from None

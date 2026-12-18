@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from agents import SQLiteSession
 from agents.mcp import MCPServer, MCPServerManager
+from investorch.api import PortfolioOperations, open_core
 
 from investorch_harness.agents import (
     AgentLoop,
@@ -61,7 +62,6 @@ from .portfolio_context import (
     _ignore_portfolio_tool_succeeded,
 )
 from .portfolio_sessions import PortfolioSessionWorkflows
-from .portfolios import PortfolioOperations
 from .presentation_state import PresentationStateHandler, SessionPresentationState, SessionPresentationStore
 from .sessions import SessionOperations
 from .skill_sessions import SkillSessionWorkflows
@@ -179,6 +179,9 @@ async def open_application_host(
     chatgpt_auth: ChatGPTAuth | None = None,
 ) -> AsyncIterator[ApplicationHost]:
     callbacks = callbacks or ApplicationCallbacks()
+    core = await asyncio.to_thread(open_core, root=config.root)
+    if core.config.portfolio_db != config.portfolio_db or core.config.workspace_dir != config.workspace_dir:
+        raise ValueError("Core paths changed before Host startup. Restart the application.")
     journal = SessionJournal(config.session_journal_dir, ZoneInfo(config["runtime.default_timezone"]))
     presentation_state = SessionPresentationStore(callbacks.handle_presentation_state)
     await asyncio.to_thread(check_session_database, config.sessions_db)
@@ -191,7 +194,7 @@ async def open_application_host(
         await asyncio.to_thread(create_session, config.sessions_db, initial_session_id, system_prompt=system_prompt)
         logger.info("Started session %s", initial_session_id)
     execution = ExecutionState()
-    portfolios = PortfolioOperations(config=config)
+    portfolios = core.portfolios
     state = AppState(
         config=config,
         execution=execution,
