@@ -106,6 +106,30 @@ def test_update_before_binding_writes_nothing(tmp_path: Path, legacy: bool) -> N
     assert {p: p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
 
 
+def test_update_after_core_adoption_requires_a_first_harness_start(tmp_path: Path) -> None:
+    config = load_config(tmp_path / ".investorch")
+    initialize(config)
+    (config.state_dir / "harness.json").unlink()
+    skill = config.workspace_dir / "skills/investorch-portfolio/SKILL.md"
+    skill.write_text("preserve before binding")
+    before = {p: p.read_bytes() for p in config.root.rglob("*") if p.is_file()}
+
+    result = subprocess.run(
+        [sys.executable, "-m", "investorch_harness", "--update"],
+        env={**os.environ, "HOME": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+    assert result.returncode != 0
+    assert "investorch-agent web" in result.stderr and "--update" in result.stderr
+    assert {p: p.read_bytes() for p in config.root.rglob("*") if p.is_file()} == before
+    initialize(load_config(config.root))
+    assert (config.state_dir / "harness.json").is_file()
+    assert skill.read_text() == "preserve before binding"
+
+
 def test_builtin_collision_is_reported_before_replacing_any_skill(tmp_path: Path) -> None:
     config = load_config(tmp_path / ".investorch")
     initialize(config)

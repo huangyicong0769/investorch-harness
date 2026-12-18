@@ -120,11 +120,13 @@ def entrypoint() -> None:
 
         try:
             config = load_config()
-            if not (config.root / "core.toml").is_file() or not config.sessions_db.is_file():
+            required = (config.root / "core.toml", config.state_dir / "harness.json", config.sessions_db)
+            if not all(path.is_file() for path in required):
                 raise ConfigError(
-                    "A bound Harness instance is required. For a new installation, run investorch-agent web "
-                    "or investorch-agent --plain first. For legacy data, back up offline and run "
-                    "investorch migrate instance --dry-run. Restore any missing Session database before updating."
+                    "A bound Harness instance is required. For legacy data, back up offline and run "
+                    "investorch migrate instance --dry-run. Restore any missing Session database. "
+                    "Open investorch-agent web or investorch-agent --plain once to bind this instance. "
+                    "Stop the client before running --update."
                 )
             check_host_state(config)
             result = update_builtins(config)

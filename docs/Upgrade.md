@@ -57,7 +57,7 @@ For pre-0.3.3 Session history use `"$HOST" migrate sessions --root "$COPY" --dry
 HOME="$TRIAL" "$HOST" web --port 1334
 ```
 
-Use a safe, offline trial with integrations disabled. Inspect existing Session IDs and related Portfolio IDs, Journal continuity, custom paths, historical backtests and the original Skill registry. A healthy Core-only instance opens Setup. Host evidence with a missing Session database requires recovery. The `harness.json` marker records a successful binding.
+Use a safe, offline trial with integrations disabled. Inspect existing Session IDs and related Portfolio IDs, Journal continuity, custom paths, historical backtests and the original Skill registry. A healthy Core-only instance opens Setup. Host evidence with a missing Session database requires recovery. A successful first start writes `harness.json` in the configured state directory. Core adoption alone leaves the host unbound.
 
 Before updating Skills, stop the host and check for local edits to managed directories. Preserve those edits under a distinct fork name. Only a bound instance with an existing Session database accepts `--update`. This prevents a premature Skill install from creating state under the wrong paths. A fresh host can initialize with `--plain` before any model credentials are entered.
 

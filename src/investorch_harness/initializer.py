@@ -80,11 +80,11 @@ def initialize(config: AppConfig) -> bool:
 
     # Session schema initialization is idempotent.
     init_session_metadata(config.sessions_db)
-    _ensure_file(config.state_dir / "harness.json", MARKER, private=True)
 
     memory_template = files("investorch_harness.resources").joinpath("MEMORY.md.template").read_text(encoding="utf-8")
     _ensure_file(config.workspace_dir / "MEMORY.md", memory_template)
     initialize_skills(config)
+    _ensure_file(config.state_dir / "harness.json", MARKER, private=True)
 
     return root_config_created
 
