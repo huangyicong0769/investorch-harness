@@ -45,7 +45,10 @@ function SettingsEditor({ saved, schema }: { saved: SavedConfig; schema: ConfigS
   const [changes, setChanges] = useState<Record<string, JsonValue>>({})
   const [secrets, setSecrets] = useState<Record<string, string>>({})
   const [notice, setNotice] = useState('')
-  const dirty = Object.keys(changes).length > 0 || Object.values(secrets).some(Boolean)
+  const isCore = (path: string) => saved.core_keys.includes(path)
+  const coreDirty = Object.keys(changes).some(isCore)
+  const harnessDirty = Object.keys(changes).some((path) => !isCore(path)) || Object.values(secrets).some(Boolean)
+  const dirty = coreDirty || harnessDirty
   const value = (path: string) => path in changes ? changes[path] : configValue(saved.values, path)
   const previewTheme = useThemePreview()
   const themeColor = value('web.theme_color') as WebConfig['theme_color']
@@ -63,12 +66,19 @@ function SettingsEditor({ saved, schema }: { saved: SavedConfig; schema: ConfigS
     ])
   }
   const save = useMutation({
-    mutationFn: () => {
-      const updates = modelConfigChanges(saved.values, changes)
-      for (const [name, key] of Object.entries(secrets)) if (key) updates[`secrets.${name}`] = key
+    mutationFn: (core: boolean) => {
+      const selected = Object.fromEntries(Object.entries(changes).filter(([path]) => isCore(path) === core))
+      const updates = modelConfigChanges(saved.values, selected)
+      if (!core) {
+        for (const [name, key] of Object.entries(secrets)) if (key) updates[`secrets.${name}`] = key
+      }
       return saveConfig(updates)
     },
-    onSuccess: async (result) => { await refresh(result.requires_restart); setChanges({}); setSecrets({}) },
+    onSuccess: async (result, core) => {
+      await refresh(result.requires_restart)
+      setChanges((current) => Object.fromEntries(Object.entries(current).filter(([path]) => isCore(path) !== core)))
+      if (!core) setSecrets({})
+    },
   })
   const reset = useMutation({ mutationFn: (path: string) => resetConfig([path]), onSuccess: (result) => refresh(result.requires_restart) })
   const errors = fieldErrors(save.error ?? reset.error)
@@ -118,6 +128,7 @@ function SettingsEditor({ saved, schema }: { saved: SavedConfig; schema: ConfigS
         {categories.map((item) => <Button aria-current={category === item ? 'page' : undefined} className={cn('shrink-0 justify-start lg:mb-1 lg:w-full', category === item && 'bg-accent text-accent-foreground')} key={item} onClick={() => selectCategory(item)} type="button" variant="ghost">{item}</Button>)}
       </nav>
       <div className="min-w-0 space-y-5">
+        {saved.pending_restart.length > 0 ? <p className="text-sm text-muted-foreground" role="status">Restart InvestOrch Agent to apply {saved.pending_restart.join(', ')}.</p> : null}
         <div><h2 className="text-lg font-semibold">{category}</h2><p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">{categoryDescriptions[category]}</p></div>
         {category === 'General' ? <>
           {section('General preferences', 'runtime.default_timezone')}
@@ -146,7 +157,10 @@ function SettingsEditor({ saved, schema }: { saved: SavedConfig; schema: ConfigS
         <div className="sticky bottom-0 z-10 space-y-3 border-t border-border bg-background/95 py-4 backdrop-blur">
           <ErrorNotice error={save.error ?? reset.error} fallback="Configuration could not be saved." />
           {notice ? <p className="text-sm" role="status">{notice}</p> : null}
-          <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted-foreground">{dirty ? 'Unsaved changes across settings categories' : 'No unsaved changes · Reset removes a local override'}</p><div className="flex gap-2"><Button disabled={!dirty || busy} onClick={() => { setChanges({}); setSecrets({}); save.reset(); reset.reset(); setNotice('') }} type="button" variant="outline">Discard</Button><Button disabled={!dirty || busy} onClick={() => save.mutate()} type="button">{save.isPending ? 'Saving…' : 'Save changes'}</Button></div></div>
+          <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted-foreground">{coreDirty && harnessDirty ? 'Save Core and Harness changes separately.' : dirty ? 'Unsaved changes' : 'No unsaved changes · Reset removes a local override'}</p><div className="flex flex-wrap gap-2"><Button disabled={!dirty || busy} onClick={() => { setChanges({}); setSecrets({}); save.reset(); reset.reset(); setNotice('') }} type="button" variant="outline">Discard</Button>{coreDirty && harnessDirty ? <>
+            <Button disabled={busy} onClick={() => save.mutate(true)} type="button">Save Core</Button>
+            <Button disabled={busy} onClick={() => save.mutate(false)} type="button">Save Harness</Button>
+          </> : <Button disabled={!dirty || busy} onClick={() => save.mutate(coreDirty)} type="button">{save.isPending ? 'Saving…' : 'Save changes'}</Button>}</div></div>
         </div>
       </div>
     </div>

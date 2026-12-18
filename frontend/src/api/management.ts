@@ -38,6 +38,8 @@ export interface SavedConfig {
   values: JsonObject
   secrets: Record<string, { configured: boolean }>
   overrides: string[]
+  core_keys: string[]
+  pending_restart: string[]
   missing: string[]
 }
 

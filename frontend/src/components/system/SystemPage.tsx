@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '../../lib/utils'
 import { fieldLabel } from '../management/schema'
 
-const checkLabels: Record<string, string> = { package: 'Application', web_assets: 'Web interface', config: 'Configuration', credentials: 'Model credentials', sessions: 'Sessions', portfolio_schema: 'Portfolio storage', skills: 'Skills', mcp: 'MCP', rqalpha: 'RQAlpha', cnequity: 'CNEquity', filesystem: 'Local folders' }
+const checkLabels: Record<string, string> = { package: 'Harness', core_package: 'Core', core_config: 'Core settings', core_filesystem: 'Core folders', journal: 'Session journals', web_assets: 'Web interface', config: 'Configuration', credentials: 'Model credentials', sessions: 'Sessions', portfolio_schema: 'Portfolio storage', skills: 'Skills', mcp: 'MCP', rqalpha: 'RQAlpha', cnequity: 'CNEquity', filesystem: 'Local folders' }
 const statusLabels: Record<DiagnosticCheck['status'], string> = { error: 'Error', warning: 'Review', unknown: 'Not checked', ok: 'Passed', disabled: 'Disabled' }
 
 type SkillDiagnosticCheck = DiagnosticCheck & {
@@ -20,7 +20,7 @@ type SkillDiagnosticCheck = DiagnosticCheck & {
 }
 
 function CommandText({ text }: { text: string }) {
-  return text.split(/(investorch(?:-agent)?(?: (?:--update|doctor|upgrade check|migrate portfolio|web))?)/g).map((part, index) =>
+  return text.split(/(investorch(?:-agent)?(?: (?:--update|doctor|upgrade check|migrate (?:portfolio|instance|sessions)(?: --dry-run)?|init(?: --from-config-only)?|web))?)/g).map((part, index) =>
     part.startsWith('investorch') ? <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground" key={index}>{part}</code> : part,
   )
 }
