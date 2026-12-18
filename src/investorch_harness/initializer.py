@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 from importlib.resources import files
 from pathlib import Path
 
@@ -60,9 +61,10 @@ def initialize(config: AppConfig) -> bool:
         if (config.root / "core.toml").exists():
             core = open_core(root=config.root)
         elif config.root.exists() and any(config.root.iterdir()):
+            location = shlex.quote(str(config.root))
             raise ConfigError(
-                "Existing files found. Stop all writers and run investorch migrate instance --dry-run. "
-                "For a new root containing only investorch.toml, use investorch init --from-config-only."
+                f"Existing files found. Stop all writers and run investorch migrate instance --dry-run --root {location}. "
+                f"For a new root containing only investorch.toml, use investorch init --from-config-only --root {location}."
             )
         else:
             core = init_core(root=config.root)

@@ -63,7 +63,7 @@ async def test_plain_app_recovers_from_missing_connection_and_safe_model_failure
             output.append(text)
 
     monkeypatch.setattr("investorch_harness.app.ConsoleUI", Terminal)
-    monkeypatch.setattr("investorch_harness.app.load_config", lambda: config)
+    monkeypatch.setattr("investorch_harness.app.load_config", lambda root: config)
     monkeypatch.setattr("investorch_harness.app.configure_logging", lambda _: None)
     await run_app(plain=True)
     assert sum("missing" in text for text in output) == 2

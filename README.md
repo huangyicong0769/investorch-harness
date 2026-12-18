@@ -25,6 +25,17 @@ Open [the local Setup page](http://127.0.0.1:1334/setup). Web listens on loopbac
 
 In the same activated environment, `investorch-agent` opens the TUI and `investorch-agent --plain` opens the diagnostic console. `investorch-agent doctor` checks the complete instance without starting models. `investorch doctor` checks Core alone.
 
+## Select a Core instance
+
+Use `--root DIR` to open the same instance as Core. Set `DIR` to the **absolute path of the instance directory** containing `core.toml`. Its configured Workspace and State directories stay in place. Omitting the option selects `~/.investorch`. Each command selects its own root. A diagnostic check leaves the instance unbound.
+
+```bash
+investorch-agent doctor --root "$DIR" --json
+investorch-agent web --root "$DIR" --port 1334
+```
+
+After stopping Web, use `investorch-agent --root "$DIR"` for TUI or `investorch-agent --plain --root "$DIR"` for the console. Stop the client before running `investorch-agent --update --root "$DIR"`. Use `investorch-agent upgrade check --root "$DIR" --json` for a full offline preflight.
+
 ## Use the released wheel
 
 After Core and Harness are released, install Core and the reviewed Harness wheel as separate tools. A private dependency in a tool environment does not put its command on your shell path.

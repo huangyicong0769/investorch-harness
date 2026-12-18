@@ -181,8 +181,8 @@ def create_web_app(
     return app
 
 
-def run_web(*, port: int | None = None) -> None:
-    root = Path.home() / ".investorch"
+def run_web(*, port: int | None = None, root: Path | None = None) -> None:
+    root = root or Path.home() / ".investorch"
     try:
         config = load_config(root=root)
         recovery_error = None

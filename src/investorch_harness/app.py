@@ -1,5 +1,7 @@
 import asyncio
 import logging
+import shlex
+from pathlib import Path
 
 from agents import set_tracing_disabled
 
@@ -94,9 +96,9 @@ async def _run_console(state: AppState, runtime: AgentRuntime, sessions: Session
             ui.write("Automatic context compaction failed; existing context was kept. Use /compact to retry.")
 
 
-async def run_app(plain: bool = False) -> None:
+async def run_app(plain: bool = False, *, root: Path | None = None) -> None:
     ui = ConsoleUI()
-    config = load_config()
+    config = load_config(root=root)
     set_tracing_disabled(not config["observability.sdk_tracing_enabled"])
 
     initialized = initialize(config)
@@ -117,7 +119,7 @@ async def _run_configured_app(ui: ConsoleUI, config: AppConfig, initialized: boo
         logger.info("First initialization completed at %s", config.root)
     if config.readiness():
         ui.write(
-            "Complete Setup with `investorch-agent web`, then start InvestOrch Agent again.\n"
+            f"Complete Setup with `investorch-agent web --root {shlex.quote(str(config.root))}`, then start InvestOrch Agent again.\n"
             f"You can also configure model roles and their secrets in {config.root_config_path}."
         )
         return

@@ -19,7 +19,7 @@
 
 Stop Web, terminal sessions, external writers, model jobs and background processes. Make a private offline copy of the entire original root, including sidecars, credentials, migration archives and custom directories. Preserve external dependencies and market data separately. Keep an independent copy for rollback. Record the original package versions and hashes. Check Portfolio IDs, latest Ledger sequences and balances, costs, bindings, runs, Session links, Journal files, disabled and custom Skills, and Memory.
 
-Use absolute executable paths. `OLD` selects the original environment. `CORE` and `HOST` select the isolated candidate environment described in [the installation guide](../README.md). `TRIAL` is a private temporary user home containing the copy in `.investorch`. `OUT` is an existing empty directory outside the root. Work with synthetic credentials and no live integrations.
+Use absolute executable paths. `OLD` selects the original environment. `CORE` and `HOST` select the isolated candidate environment described in [the installation guide](../README.md). `TRIAL` is a private temporary user home containing the copy in `.investorch`. `OUT` is an existing empty directory outside the root. Work with synthetic credentials and no live integrations. Pass the same `--root "$COPY"` to every client command. With the split packages, `COPY` may also point to a private copy outside the temporary home.
 
 ```bash
 COPY="$TRIAL/.investorch"
@@ -54,7 +54,7 @@ Confirm the detected data paths, schema, counts, bindings and exclusions. Resolv
 For pre-0.3.3 Session history use `"$HOST" migrate sessions --root "$COPY" --dry-run`, inspect the preview, then omit `--dry-run` to apply it once. An already migrated Session database needs no rewrite. Older role-based model configuration must be converted to named connections and Agent assignments using [Configuration](Configuration.md). Keep the original credentials in private storage.
 
 ```bash
-HOME="$TRIAL" "$HOST" web --port 1334
+HOME="$TRIAL" "$HOST" web --port 1334 --root "$COPY"
 ```
 
 Use a safe, offline trial with integrations disabled. Inspect existing Session IDs and related Portfolio IDs, Journal continuity, custom paths, historical backtests and the original Skill registry. A healthy Core-only instance opens Setup. Host evidence with a missing Session database requires recovery. A successful first start writes `harness.json` in the configured state directory. Core adoption alone leaves the host unbound.
@@ -62,7 +62,7 @@ Use a safe, offline trial with integrations disabled. Inspect existing Session I
 Before updating Skills, stop the host and check for local edits to managed directories. Preserve those edits under a distinct fork name. Only a bound instance with an existing Session database accepts `--update`. This prevents a premature Skill install from creating state under the wrong paths. A fresh host can initialize with `--plain` before any model credentials are entered.
 
 ```bash
-HOME="$TRIAL" "$HOST" --update
+HOME="$TRIAL" "$HOST" --update --root "$COPY"
 "$HOST" upgrade check --root "$COPY" --json
 ```
 

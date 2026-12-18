@@ -85,3 +85,31 @@ def test_command_reports_both_versions_without_binding_a_root(tmp_path):
     assert f"investorch-harness {version('investorch-harness')}" in result.stdout
     assert f"investorch {version('investorch')}" in result.stdout
     assert not (tmp_path / "home/.investorch").exists()
+
+
+@pytest.mark.parametrize("client", [(), ("--plain",)])
+def test_terminal_binding_and_updates_share_an_explicit_core_root(tmp_path, client):
+    import shlex
+
+    from investorch.api import init_core
+
+    root = tmp_path / "private copy"
+    core = init_core(root=root, workspace="research/strategies", state="book/ledger")
+    option = ["--root", str(root)]
+    original = core.config.portfolio_db.read_bytes()
+    refused = run_cli(tmp_path, "--update", *option)
+    assert refused.returncode != 0
+    assert f"investorch-agent web --root {shlex.quote(str(root))}" in refused.stderr
+    assert not (core.config.state_dir / "harness.json").exists()
+
+    started = run_cli(tmp_path, *client, *option)
+    assert started.returncode == 0, started.stderr
+    assert f"investorch-agent web --root {shlex.quote(str(root))}" in started.stdout
+    assert (core.config.state_dir / "harness.json").exists()
+    assert (core.config.state_dir / "sessions.db").exists()
+    assert (core.config.workspace_dir / "skills/investorch-portfolio/SKILL.md").exists()
+    updated = run_cli(tmp_path, "--update", *option)
+    assert updated.returncode == 0 and "unchanged=6" in updated.stdout
+    assert core.config.portfolio_db.read_bytes() == original
+    assert not (root / "state").exists() and not (root / "workspace").exists()
+    assert not (tmp_path / "home/.investorch").exists()

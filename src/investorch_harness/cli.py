@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import json
+import shlex
 import sys
 from dataclasses import dataclass
 from importlib.metadata import version
@@ -13,11 +14,25 @@ from investorch_harness.config import ConfigError, load_config
 class StartupOptions:
     update: bool = False
     plain: bool = False
+    root: Path | None = None
 
 
 @dataclass(frozen=True)
 class WebOptions:
     port: int | None
+    root: Path | None = None
+
+
+def _instance_root(value: str) -> Path:
+    if not value.strip():
+        raise argparse.ArgumentTypeError("Supply a nonempty instance directory")
+    return Path(value).expanduser().resolve()
+
+
+def _add_root(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--root", type=_instance_root, metavar="DIR", help="Use this Core instance (default: ~/.investorch)"
+    )
 
 
 def parse_startup_args(argv: list[str] | None = None) -> StartupOptions:
@@ -35,8 +50,9 @@ def parse_startup_args(argv: list[str] | None = None) -> StartupOptions:
     parser.add_argument(
         "--plain", action="store_true", help="Use the verbose plain console instead of the Textual workspace."
     )
+    _add_root(parser)
     args = parser.parse_args(argv)
-    return StartupOptions(update=args.update, plain=args.plain)
+    return StartupOptions(update=args.update, plain=args.plain, root=args.root)
 
 
 def _web_port(value: str) -> int:
@@ -56,15 +72,16 @@ def parse_web_args(argv: list[str] | None = None) -> WebOptions:
     parser.add_argument(
         "--port", type=_web_port, help="Override the AppConfig web.default_port value for this process."
     )
+    _add_root(parser)
     args = parser.parse_args(argv)
-    return WebOptions(port=args.port)
+    return WebOptions(port=args.port, root=args.root)
 
 
 def run_web_cli(args: list[str]) -> None:
     from investorch_harness.web import run_web
 
     options = parse_web_args(args)
-    run_web(port=options.port)
+    run_web(port=options.port, root=options.root)
 
 
 def run_diagnostics_cli(args: list[str], *, upgrade: bool = False) -> None:
@@ -114,19 +131,21 @@ def entrypoint() -> None:
         return
 
     startup_options = parse_startup_args()
+    root = startup_options.root
+    location = f" --root {shlex.quote(str(root))}" if root else ""
     if startup_options.update:
         from investorch_harness.initializer import check_host_state
         from investorch_harness.skills.bundled import update_builtins
 
         try:
-            config = load_config()
+            config = load_config(root=root)
             required = (config.root / "core.toml", config.state_dir / "harness.json", config.sessions_db)
             if not all(path.is_file() for path in required):
                 raise ConfigError(
                     "A bound Harness instance is required. For legacy data, back up offline and run "
-                    "investorch migrate instance --dry-run. Restore any missing Session database. "
-                    "Open investorch-agent web or investorch-agent --plain once to bind this instance. "
-                    "Stop the client before running --update."
+                    f"investorch migrate instance --dry-run{location}. Restore any missing Session database. "
+                    f"Open investorch-agent web{location} or investorch-agent --plain{location} once to bind this instance. "
+                    f"Stop the client before running investorch-agent --update{location}."
                 )
             check_host_state(config)
             result = update_builtins(config)
@@ -142,6 +161,6 @@ def entrypoint() -> None:
     from investorch_harness.app import run_app
 
     try:
-        asyncio.run(run_app(plain=startup_options.plain))
+        asyncio.run(run_app(plain=startup_options.plain, root=root))
     except ConfigError as exc:
-        raise SystemExit(f"{exc} Run investorch-agent doctor for details.") from None
+        raise SystemExit(f"{exc} Run investorch-agent doctor{location} for details.") from None

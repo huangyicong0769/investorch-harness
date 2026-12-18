@@ -43,7 +43,7 @@ def request(origin: str, path: str, *, method: str = "GET", body: dict | None = 
 
 
 @contextmanager
-def running_web(executable: str, home: Path):
+def running_web(executable: str, home: Path, root: Path):
     """Run the installed production entrypoint under a disposable HOME."""
     with socket.socket() as socket_:
         socket_.bind(("127.0.0.1", 0))
@@ -51,7 +51,7 @@ def running_web(executable: str, home: Path):
     origin = f"http://127.0.0.1:{port}"
     with tempfile.TemporaryFile(mode="w+b") as log:
         process = subprocess.Popen(
-            [executable, "web", "--port", str(port)],
+            [executable, "web", "--root", str(root), "--port", str(port)],
             env={**os.environ, "HOME": str(home)},
             stdout=log,
             stderr=log,
@@ -167,8 +167,8 @@ def main() -> None:
         temp = Path(temp_dir)
         home = temp / "home"
         home.mkdir()
-        root = home / ".investorch"
-        with running_web(executable, home) as (process, origin):
+        root = temp / "private copy"
+        with running_web(executable, home, root) as (process, origin):
             pid = process.pid
             assert request(origin, "/api/setup/state")["status"] == "setup_required"
             assert b"<html" in request(origin, "/setup")
@@ -194,8 +194,9 @@ def main() -> None:
             [core_executable, "portfolio", "list", "--root", str(root), "--json"], env={**os.environ, "HOME": str(home)}
         )
         assert json.loads(response.stdout)["data"]["portfolios"] == []
-        update = _run([executable, "--update"], env={**os.environ, "HOME": str(home)})
+        update = _run([executable, "--update", "--root", str(root)], env={**os.environ, "HOME": str(home)})
         assert "unchanged=6" in update.stdout
+        assert not (home / ".investorch").exists()
         assert (root / "investorch.toml").is_file()
         assert (root / "mcp.toml").is_file()
         assert (root / "state").is_dir()

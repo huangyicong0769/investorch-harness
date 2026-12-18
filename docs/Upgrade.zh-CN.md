@@ -19,7 +19,7 @@
 
 停止 Web、终端、其他写入者及后台任务。离线复制完整实例，包括数据库及其附属文件、敏感配置、迁移档案和自定义目录。另存外部依赖、行情和独立的回退副本。记录原安装包版本及摘要，核对组合 ID、最后流水序号、余额、成本、策略绑定、历史回测、Session 关联、Journal、禁用及自定义 Skill、Memory。
 
-使用绝对路径表示可执行文件。`OLD` 对应旧版，`CORE` 和 `HOST` 来自[安装指南](../README.zh-CN.md)中的独立候选环境。`TRIAL` 为私有临时 HOME，副本位于它的 `.investorch` 下。`OUT` 为根目录以外已建好的空目录。演练使用模拟凭据并关闭真实外部连接。
+使用绝对路径表示可执行文件。`OLD` 对应旧版，`CORE` 和 `HOST` 来自[安装指南](../README.zh-CN.md)中的独立候选环境。`TRIAL` 为私有临时 HOME，副本位于它的 `.investorch` 下。`OUT` 为根目录以外已建好的空目录。演练使用模拟凭据并关闭真实外部连接。每条客户端命令都显式传入同一个 `--root "$COPY"`。拆分后的两个包也能直接指向临时 HOME 以外的私有副本。
 
 ```bash
 COPY="$TRIAL/.investorch"
@@ -54,7 +54,7 @@ COPY="$TRIAL/.investorch"
 0.3.3 之前的旧会话先执行 `"$HOST" migrate sessions --root "$COPY" --dry-run`，检查预览后去掉 `--dry-run` 执行一次。已有新版 Session 格式无需重复迁移。若仍使用按角色定义连接的旧配置，请按照[配置说明](Configuration.zh-CN.md)改为具名连接和 Agent 角色配置。凭据只保存在私有位置。
 
 ```bash
-HOME="$TRIAL" "$HOST" web --port 1334
+HOME="$TRIAL" "$HOST" web --port 1334 --root "$COPY"
 ```
 
 在关闭外部连接的副本中检查会话 ID、关联组合、Journal、自定义路径、历史回测和 Skill 注册表。健康的纯 Core 实例会进入设置向导。存在宿主状态但缺少会话库时进入恢复流程。首次启动成功后，Harness 在配置的状态目录写入 `harness.json`。单独完成 Core 接管时不会生成这个标记。
@@ -62,7 +62,7 @@ HOME="$TRIAL" "$HOST" web --port 1334
 更新内置 Skill 前先停机检查本地改动，将需要保留的内容另存为独立命名的派生版本。`--update` 现在要求已绑定且存在会话库，避免在接管前向错误的目录写入状态。新安装即使没有模型凭据也可通过 `--plain` 完成首次初始化。
 
 ```bash
-HOME="$TRIAL" "$HOST" --update
+HOME="$TRIAL" "$HOST" --update --root "$COPY"
 "$HOST" upgrade check --root "$COPY" --json
 ```
 

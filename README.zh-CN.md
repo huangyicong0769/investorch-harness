@@ -25,6 +25,17 @@ export HOME="$(mktemp -d)"
 
 同一环境中，`investorch-agent` 启动 TUI，`investorch-agent --plain` 启动普通控制台。`investorch-agent doctor` 离线检查完整实例，`investorch doctor` 仅检查 Core。
 
+## 选择 Core 实例
+
+将 `DIR` 设为包含 `core.toml` 的实例根目录的**绝对路径**，客户端会沿用其中配置的工作区和状态目录。每条命令独立选择实例，省略 `--root DIR` 时使用 `~/.investorch`。单独执行诊断不会绑定客户端。
+
+```bash
+investorch-agent doctor --root "$DIR" --json
+investorch-agent web --root "$DIR" --port 1334
+```
+
+关闭 Web 后，可用 `investorch-agent --root "$DIR"` 启动 TUI，或用 `investorch-agent --plain --root "$DIR"` 启动普通控制台。更新内置项前请先关闭客户端，再运行 `investorch-agent --update --root "$DIR"`。完整离线升级检查使用 `investorch-agent upgrade check --root "$DIR" --json`。
+
 ## 正式发版后安装
 
 待 Core 和 Harness 发布后，各自安装为独立工具。单独安装 Harness 时，其私有环境中的 Core 命令不会自动出现在当前 Shell 的搜索路径。
