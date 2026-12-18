@@ -49,6 +49,8 @@ async def test_sdk_spawn_requires_permission_and_uses_the_normal_child_agent(tmp
     async with open_application_host(
         config, manual_approval_handler=manual, create_initial_session=False, enable_activity=False
     ) as host:
+        first = await host.portfolios.create(name="First", base_currency="CNY")
+        await host.sessions.add_related_portfolio_ids("parent", (first.id,))
         parent = host.runtime.start_run("parent", "parent task", run_options())
         try:
             await asyncio.wait_for(approval_pending.wait(), 3)
@@ -66,6 +68,10 @@ async def test_sdk_spawn_requires_permission_and_uses_the_normal_child_agent(tmp
                 assert child_tools[0] == {tool.name for tool in model.calls[0].tools}
                 assert "spawn_agent" in child_tools[0] and "send_message" in child_tools[0]
                 child = children[0]
+                extra = await host.portfolios.create(name="Second", base_currency="CNY")
+                await host.sessions.add_related_portfolio_ids("parent", (extra.id,))
+                assert await host.sessions.get_related_portfolio_ids("parent") == (first.id, extra.id)
+                assert await host.sessions.get_related_portfolio_ids(child.session_id) == (first.id,)
                 assert host.runtime.is_session_active(child.session_id)
                 assert child.title == "Child" and child.spawned_by_run_id == parent.run_id
                 record = (
