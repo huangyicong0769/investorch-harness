@@ -7,22 +7,21 @@ Never store secret values in this file.
 
 ## Configuration Layers
 
-Effective application configuration is built from these layers, from lowest to highest priority:
+The effective view combines Python schema defaults, saved settings and hot process changes. `get_config` reports that running view. For saved values use Settings, which also lists pending Core restart fields.
 
-1. Python `AppConfigSchema` defaults and constraints
-2. Local instance configuration at `<root>/investorch.toml`
-3. Runtime-only changes to the current `AppConfig`
+| File | Settings |
+| --- | --- |
+| `core.toml` | `paths.workspace`, `paths.state`, `backtest.*`, `portfolio_tools.*`, `cnequity.config_path` |
+| `investorch.toml` | Host policy, models, authorization, `cnequity.mcp_cache_tools_list` and the other Harness settings |
+| `mcp.toml` | External MCP server registry |
 
-Python Schema is the sole authority for types, defaults, constraints, sensitivity and `apply_mode`. There is no packaged default TOML. Local TOML stores overrides and credentials. `AppConfig` reads, validates, snapshots and writes configuration without knowing the caller identity.
-
-A persistent runtime update is written to `<root>/investorch.toml` and therefore becomes part of the local instance configuration for later processes.
-
-## Configuration Lifecycle
+`update_config` routes each allowed leaf to one owner. Save Core and Harness changes separately. Legacy business fields in `investorch.toml` are ignored after explicit adoption. Host credentials stay with Harness. Data directory changes require an offline move and verification. Never edit either configuration file through Shell.
 
 | lifecycle | keys | behavior |
 | --- | --- | --- |
 | immutable | `paths.root` | Cannot be changed through runtime configuration. |
-| restart-required | `paths.workspace`, `paths.state`, `models.*`, `agents.*`, `secrets.*`, `permission.*`, `tui.*`, most `web.*`, `images.*`, `logging.*`, `mcp.*`, `cnequity.*`, `backtest.use_cnequity`, `backtest.rqalpha_bundle_dir`, `observability.sdk_tracing_enabled` | `persist=false` is rejected. `persist=true` writes the next-start value but does not change the current runtime; restart InvestOrch Agent to apply it. |
+| offline | `paths.workspace`, `paths.state` | Stop clients, back up and move the data before changing these Core paths. |
+| restart-required | `models.*`, `agents.*`, `secrets.*`, `permission.*`, `tui.*`, most `web.*`, `images.*`, `logging.*`, `mcp.*`, `cnequity.*`, `backtest.use_cnequity`, `backtest.rqalpha_bundle_dir`, `observability.sdk_tracing_enabled` | `persist=false` is rejected. `persist=true` writes the next-start value but does not change the current runtime; restart InvestOrch Agent to apply it. |
 | hot | `runtime.*`, `activity.*`, `compaction.*`, `web.theme_mode`, execution/explore/calculate limits, `backtest.artifact_dir`, and backtest execution policy | Validated and applied to the current `AppConfig`; persistence is optional. The next applicable operation uses the new value. |
 
 ChatGPT OAuth authorization records under `secrets.<credential>` are managed by the Host auth service; `auth.chatgpt_host_id` identifies this installation. Login, logout and refresh take effect without restart; Agents cannot edit those records.
@@ -40,7 +39,7 @@ Python defaults select `~/.investorch`; tests and embedded callers may inject an
 The local `<root>/investorch.toml` must not redefine it.
 The root contains local InvestOrch Agent state including:
 
-- `investorch.toml`
+- `core.toml` and `investorch.toml`
 - `mcp.toml`
 - the configured workspace directory
 - the configured state directory
@@ -202,9 +201,7 @@ An `activity_label` record is a derived display annotation. Its `target_seq` ref
 
 ## Local Configuration
 
-Machine- and user-specific overrides live in:
-`<root>/investorch.toml`
-Secrets live in its `[secrets]` table.
+Machine and user overrides follow the ownership table above. Host secrets live in the `[secrets]` table of `<root>/investorch.toml`.
 Secret values must never be copied into workspace memory.
 
 ## Reading Configuration
@@ -227,7 +224,7 @@ Rules:
 - Values must retain their expected type. Strings, booleans, integers, and floating-point values are supported.
 - Root-relative paths are validated before being applied.
 - Runtime policy values must satisfy their type, range, and cross-field constraints before being applied.
-- `persist=true` validates the whole candidate before atomically replacing `<root>/investorch.toml`; failed validation or writes preserve prior state. Changes made outside the process require reload/restart, and conflicting writes are rejected.
+- `persist=true` validates the candidate and replaces only the owning file. Conflicting writes are rejected. The next snapshot reads external Core changes and retains the active data source until restart.
 - `persist=false` only changes the current `AppConfig`.
 
 The Agent-facing config tool cannot modify `models.*`, `agents.*`, `secrets.*`, `auth.*`, `permission.*`, or existing Session model selections. These belong to the operator.
@@ -281,8 +278,8 @@ Fresh initialization creates MEMORY.md only when absent and installs the six bun
 - Settings owns persistent configuration and MCP entries; lifecycle metadata explains when changes apply.
 - Skills supports read-only inspection and explicit enable/disable/custom removal. Create, Install, Edit and Fork open normal Agent Sessions with the existing independent Skill Review and approval chain.
 - System Status and offline `investorch-agent doctor` share read-only checks. `investorch-agent upgrade check` adds upgrade guidance, including managed built-in differences and Portfolio migration requirements. They do not initialize or repair state.
-- `investorch-agent --update` updates only package-managed built-ins, retaining their enabled state and leaving custom Skills and user Memory intact. It does not initialize the Portfolio database.
-- Backup creation and verification are offline CLI operations. Default archives exclude raw credential configuration; restore follows the operator recovery guide in a separate root with the application stopped. Portfolio schema migration remains owned by the existing Portfolio migration commands.
+- `investorch-agent --update` updates only package-managed built-ins, retaining their enabled state and leaving custom Skills and user Memory intact. A bound host and Session database are required before an update.
+- Backup creation and verification are offline CLI operations. Default archives exclude raw credential configuration; restore follows the operator recovery guide in a separate root with the application stopped. Operators use `investorch migrate instance` for adoption and `investorch migrate portfolio` for Ledger upgrades. Host Session migration uses `investorch-agent migrate sessions`.
 
 ## Images
 

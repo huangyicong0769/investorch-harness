@@ -186,3 +186,74 @@ async def test_backtest_approval_and_missing_bundle_feedback(tmp_path, monkeypat
         request = json.loads((run / "request.json").read_text())
         assert request["runtime"]["stock_t1"] is False
         assert request["runtime"]["tax_multiplier"] == 0
+
+
+async def test_bundled_strategy_uses_approved_sdk_and_core_artifacts(tmp_path, monkeypatch):
+    """Run the pinned Skills study against its generated offline teaching data."""
+    import runpy
+
+    from investorch.api import open_core
+
+    from scripts.bundle_skills import ARCHIVE, LOCK, read_archive
+
+    config = make_test_config(tmp_path, {"compaction": {"auto_enabled": False}})
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / "matplotlib"))
+    _, files = read_archive(ARCHIVE, json.loads(LOCK.read_text())["sha256"])
+    fixture = tmp_path / "synthetic_bundle.py"
+    fixture.write_bytes(files["examples/synthetic_bundle.py"])
+    teaching = runpy.run_path(str(fixture))
+    teaching["write_bundle"](config.rqalpha_bundle_dir)
+    strategy = config.workspace_dir / "momentum20.py"
+    strategy.write_bytes((config.workspace_dir / "skills/rqalpha-strategy/assets/momentum20.py").read_bytes())
+    symbols = [*teaching["STOCKS"], teaching["BENCHMARK"]]
+    args = {
+        "strategy_path": strategy.name,
+        "start_date": teaching["START"],
+        "end_date": teaching["END"],
+        "initial_cash": teaching["CASH"],
+        "benchmark": teaching["BENCHMARK"],
+        "parameters": None,
+    }
+    model = ScriptedModel(
+        (
+            (function_call("inspect_rqalpha_data", {"symbols": symbols}, call_id="inspect"),),
+            (function_call("run_backtest", args, call_id="execute"),),
+            (assistant_message("Checked the synthetic study."),),
+        )
+    )
+    install_host_models(
+        monkeypatch, lambda _config, role: (model if role == "main" else ScriptedModel(), ModelSettings())
+    )
+    approvals, results = [], []
+
+    async def approve(request, _reason):
+        approvals.append(request.tool_name)
+        return True
+
+    async def capture(output, _seq):
+        if isinstance(output.event, ToolOutput):
+            results.append(output.event.output)
+
+    async with open_application_host(
+        config,
+        manual_approval_handler=approve,
+        callbacks=ApplicationCallbacks(handle_output=capture),
+        create_initial_session=False,
+        enable_activity=False,
+    ) as host:
+        session = await host.sessions.create()
+        await host.sessions.set_title(session, "Synthetic momentum study")
+        await host.runtime.start_run(session, "Use the approved fixture and run one study.", run_options()).task
+        model.assert_complete()
+    assert approvals == ["run_backtest"]
+    assert len(results) == 2 and not any(text.startswith("Error:") for text in results), results
+    inspection, receipt = map(ast.literal_eval, results)
+    assert {item["order_book_id"] for item in inspection["symbols"] if item["exists"]} == set(symbols)
+    saved = open_core(root=config.root).backtests.show(receipt["run_id"])
+    assert saved["diagnostics"]["status"] == "completed"
+    assert saved["runtime"] == receipt["runtime"]
+    assert saved["summary"] == receipt["summary"]
+    assert (config.workspace_dir / saved["artifacts"]["strategy"]).read_bytes() == strategy.read_bytes()
+    trades = config.workspace_dir / saved["artifacts"]["trades"]
+    assert len(trades.read_text().splitlines()) > 1

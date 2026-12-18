@@ -1,7 +1,7 @@
 ---
 name: skill-installer
 description: Acquire and install external Skills or replace custom Skills. Use when a user supplies a Skill directory, archive, URL, repository, or other source.
-version: 1.0.2
+version: 1.0.3
 ---
 
 # Install a Skill

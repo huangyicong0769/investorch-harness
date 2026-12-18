@@ -62,7 +62,7 @@ Scan the entire returned array for `note-review` and inspect relevant registered
 ```json
 {
   "name": "skill-installer",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Acquire and install external Skills or replace custom Skills. Use when a user supplies a Skill directory, archive, URL, repository, or other source.",
   "source": {
     "type": "builtin",

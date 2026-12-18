@@ -22,7 +22,7 @@ Scan the entire returned array for `note-summary` and inspect relevant registere
 ```json
 {
   "name": "skill-creator",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Create, revise, or fork reusable InvestOrch Skills. Use when the user wants a repeatable task workflow or customization of an installed Skill.",
   "source": {
     "type": "builtin",

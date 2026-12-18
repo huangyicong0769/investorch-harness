@@ -1,34 +1,38 @@
 ---
 name: investorch-portfolio
-description: Manage logical Portfolio and append-only Ledger workflows. Use for Portfolio lifecycle, executed trades, capital flows, income, adjustments, corrections, transfers, or account attribution questions.
-version: 1.1.0
+description: Identify InvestOrch portfolios, check balances or Ledger history, and record confirmed trades, capital flows, income, adjustments, corrections and paired transfers.
+metadata:
+  version: "1.2.0"
+version: "1.2.0"
 ---
 
 # InvestOrch Portfolio
 
-1. Portfolio is InvestOrch's logical investment state, not a Broker or account mirror. Logical cash is not Broker available, frozen, withdrawable, or buying-power cash.
-2. Use Portfolio tools for every Portfolio read or mutation. Never edit Portfolio database or Ledger files directly.
-3. Ledger history is append-only authoritative truth. Correct a wrong historical entry with correction, which appends a VOID and replacement; use adjustment only to assert newly recognized real-world state.
-4. A Portfolio trade records an already-executed economic fact, not an order request. Cash flow is external capital movement; income is investment-generated cash.
-5. A Portfolio transfer is a logical movement between two Portfolios. Identify instruments by both code and market.
-6. Restore an archived Portfolio before attempting any mutation.
-7. Before mutating Portfolio truth, ground every material fact in user-provided or confirmed facts, an established user convention, authoritative data, a stable objective public fact, or deterministic derivation from grounded facts. Suggestions and inferences may remain suggestions, but unsupported assumptions must never be persisted.
-8. Clarify missing user, transaction, or accounting facts such as execution price, quantity, fees, historical time, opening values, correction values, adjustment state, transfer cost, Portfolio name, or base currency. Prefer authoritative tools when appropriate; stable facts such as exchange mappings may be verified without needless user reconfirmation. Portfolio UI context identifies only the Portfolio and establishes no economic fact.
-9. Use a null effective_at only when the user clearly means a current event or state. Establish the economic time for historical facts; a correction may preserve its target entry's time deterministically.
+Use [the operation guide](references/operations.md) for discovery, inputs and receipts. A portfolio tracks logical investment state. Cash may be negative and cannot establish a broker's buying power, frozen balance or settlement status. Trades record completed fills. This workflow cannot send orders.
 
+## Before a write
 
-## Workflow
+1. Identify the intended instance and portfolio by durable ID. Compare the name, currency, status, description and strategy binding. If several portfolios match, clarify which to use. Check both IDs for transfers.
+2. Read current cash, holdings and the latest Ledger entries. A bounded page with `has_older=true` leaves earlier facts unverified. Increase the limit up to the configured maximum or seek older evidence if that gap matters. Pause concurrent writers to the same portfolio.
+3. Ground material facts in user instructions, confirmed conventions, authoritative records or deterministic calculation. Resolve checkable facts directly. Clarify missing trade quantity, price, fees, time, opening values, adjustment state, transfer cost or other facts that change the entry. Selecting a portfolio establishes only its identity.
+4. Use exact decimal strings, including explicit zero fees. Preserve an unknown cost as `null`. Keep instrument code and market together, matching the existing identity. For historical facts use a timestamp with an explicit UTC offset. Omit the time only for a clearly current event, or to preserve a correction target's time.
+5. Confirm the requested operation is authorized and use its normal approval path. Archived portfolios remain readable. Restore only with authorization before making changes.
 
-1. Use `list_portfolios`, `get_portfolio`, and `get_portfolio_ledger` to identify the Portfolio and ground its existing state. Ledger queries are bounded; ask for older evidence when the returned history is incomplete.
-2. Choose the semantic operation: initialization records opening state; trade records an executed fact; cash flow records external capital; income records investment-generated cash; adjustment asserts newly recognized state; correction repairs a wrong historical entry using VOID plus replacement. Transfers are paired logical movements, not one-sided cash flows.
-3. Supply exact decimal strings and `code + market` identities. Unknown cost remains null. Ground quantity, prices, fees (including zero), taxes, names, currencies, and time; Portfolio UI context establishes identity only. Use timezone-aware ISO-8601 time for historical events.
-4. Use the dedicated mutation tool and its normal approval. Restore archived Portfolios before mutation. Correcting a TRANSFER through the single-Portfolio correction tool is unsupported; do not invent a repair through raw Ledger edits.
-5. Read the Portfolio and its Ledger again. Match the mutation’s returned `operation_id` and `entry_id` to the appended entry, and compare projected cash/holdings with the grounded facts. If a mutation outcome is uncertain, inspect the Ledger before retrying to avoid recording a duplicate. Report recorded facts, not broker settlement or order execution claims.
+## Choose the operation
 
-Read [the complete executed-trade example](references/examples.md) before recording a trade or checking its accounting result. It shows identity discovery, existing state and Ledger, every mutation argument, operation-based readback, and a final answer. Other fact types use their semantic tools: `initialize_portfolio`, `record_portfolio_cash_flow`, `record_portfolio_income`, `adjust_portfolio_cash`, `adjust_portfolio_position`, `correct_portfolio_entry`, `transfer_portfolio_cash`, or `transfer_portfolio_position`; metadata and archive changes use their dedicated Portfolio tools.
+| Fact | How to record it |
+| --- | --- |
+| New portfolio | Create metadata with a name and base currency. Bind a strategy by supplying its source path and parameters together. Binding never runs or deploys it. |
+| Opening state | Initialize once before any history, with cash, positions or both. |
+| Executed purchase or sale | Record a trade. See the [purchase and readback](references/examples.md) for the full arithmetic and receipt. |
+| External capital | Use a signed cash flow, positive in and negative out. |
+| Investment-generated cash | Record gross income, tax and other fee. Attribute to an instrument only when known. |
+| Newly recognized state | Adjust to the resulting cash or position with the reason for the assertion. |
+| Incorrect historical fact | Correct the specific entry with a reason and replacement. This appends a VOID and replacement and preserves the original row. |
+| Internal movement | Use a single paired transfer between active portfolios in the same currency. Verify both sides. Do not correct one transfer leg, fabricate offsetting flows or edit storage. |
 
-## Strategy binding and account attribution
+## Check the result
 
-A strategy binding contains a source path and JSON object parameters. Supply both together to create/change it, or use the explicit clear option. Binding code does not run or deploy the strategy.
+For metadata, read the same ID back. For every economic write, match `operation_id` and each `entry_id` against the Ledger, then check the full payload, economic time, cash and holdings. Audit order follows `sequence`. An earlier economic time can affect subsequent projected balances. An interrupted or ambiguous response might conceal a committed write. Inspect history before deciding whether another attempt is safe.
 
-Schema v6 separates BrokerAccount identity from logical Portfolio state and retains nullable BrokerAccount attribution on economic facts. A broker account location is not implied by a Portfolio, symbol, strategy binding, or cash balance. When location matters and evidence is ambiguous, clarify it rather than guessing. Current Portfolio Agent tools do not expose a broker_account_id argument or BrokerAccount management surface: respect their schema, report the limitation, and never bypass it by writing SQLite. Existing attribution must not be reinterpreted as a live account mirror.
+A portfolio may contain facts attributed to different broker accounts. The current interface has no account-selection field. If the required location is ambiguous, stop and report it. Never bypass that constraint through direct database access.

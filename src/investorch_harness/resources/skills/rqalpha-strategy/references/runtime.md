@@ -1,87 +1,51 @@
-# InvestOrch Agent RQAlpha Strategy Guide
+# Daily RQAlpha runtime
 
-## Purpose and source of truth
+This reference covers the InvestOrch 0.4.x daily stock workflow with RQAlpha 6.4.2. Verify `engine_version` on the actual run. For invocation and returned files, see [operations](operations.md). The supported controls, market data, timing rules, position management, examples and result checks follow.
 
-- The packaged engine is RQAlpha 6.4.2. This guide defines the subset supported by the current InvestOrch Agent backtest runtime; it is not the complete upstream API manual. The actual tool result reports `engine_version`.
-- Project restrictions win when broader RQAlpha features differ from this guide. Do not guess unsupported behavior.
-- Strategies are ordinary RQAlpha Python files. InvestOrch Agent supplies the runtime configuration externally; strategy code must not configure or mutate it.
-- API names and signatures below correspond to the project's pinned `rqalpha==6.4.2` installation.
+## Simulation controls
 
-## Runtime contract
+The runner supplies a `1d` stock account in backtest mode. Leave configuration outside the strategy file. Pass positive finite initial cash and the optional canonical benchmark separately. Omitted cash uses `backtest.default_initial_cash`. Explicit user-supplied capital takes precedence.
 
-| Setting | Value |
-| --- | --- |
-| Engine / run type | RQAlpha 6.4.2 / backtest |
-| Frequency / account | `1d` / stock |
-| Execution policy | AppConfig defaults overlaid by `run_backtest.parameters` for this invocation |
+Each of the 15 controls below can be overridden for a single simulation. Omitted or null fields inherit the corresponding `backtest.<field>` setting. Explicit `false` and `0` override it. Use JSON booleans and numbers, never numeric strings. The saved `request.json.runtime` and returned `runtime` must agree. These controls do not change data sources, paths, inspection limits or future defaults.
 
-Daily frequency and the stock account are capability contracts. `initial_cash` and `benchmark` remain separate tool arguments; `initial_cash=null` uses `backtest.default_initial_cash`. Supply the user's capital explicitly when given. The strategy owns trading logic; the runner resolves these execution controls:
-
-| Parameter | Meaning and unit | Valid override |
+| Parameter | Simulation effect | Value |
 | --- | --- | --- |
-| `stock_t1` | Enforce the instrument's T+1 stock-selling restriction on shares bought that day. False removes this restriction. | `true` or `false` |
-| `dividend_reinvestment` | Reinvest payable cash dividends in the same instrument; false leaves the payment as cash. | `true` or `false` |
-| `dividend_tax_enabled` | Deduct the engine's holding-period dividend tax when shares are sold; false disables this dividend tax. | `true` or `false` |
-| `capital_gain_tax_rate` | Decimal rate applied at month-end to the engine's positive monthly realized-gain tax basis after within-year loss offsets. Zero disables this tax. | Finite number `>= 0` |
-| `validate_price` | Check submitted LIMIT-order prices against the upper and lower price limits before accepting the order. | `true` or `false` |
-| `matching_type` | Use the current daily bar's closing price as the matching reference, before slippage. | `"current_bar"` |
-| `price_limit` | Enforce matching restrictions on buys at the upper price limit and sells at the lower price limit, using the engine's tick-size tolerance. Separate from submission-time `validate_price`. | `true` or `false` |
-| `volume_limit` | Cap cumulative matched shares per instrument and daily bar using the engine's `volume_percent` participation ratio, rounded to tradable quantities. False removes this cap. | `true` or `false` |
-| `inactive_limit` | Cancel orders when the daily bar's volume is zero. False disables this check. | `true` or `false` |
-| `slippage_model` | Adjust the matching reference by a proportional price change using `slippage`. | `"PriceRatioSlippage"` |
-| `slippage` | Decimal price ratio `r`: buy reference times `(1+r)`, sell reference times `(1-r)`, then clamp to available upper/lower price limits. Zero removes the ratio adjustment. | Finite number `0 <= r < 1` |
-| `stock_min_commission` | Minimum stock commission per order, in account currency. Independent of the commission multiplier. | Finite number `>= 0` |
-| `stock_commission_multiplier` | Unitless multiplier of RQAlpha's base stock commission rate `0.0008`. Zero removes the proportional commission, but the minimum still applies. | Finite number `>= 0` |
-| `tax_multiplier` | Unitless multiplier of the engine's sell-side stock stamp tax. Zero removes this transaction tax; dividend and capital-gain taxes are separate. | Finite number `>= 0` |
-| `pit_tax` | True selects historical stock stamp-tax rates by trading date; false selects the engine's fixed rate and does not disable tax. | `true` or `false` |
+| `stock_t1` | Enforce the instrument's restriction on selling stock bought that day. | Boolean |
+| `dividend_reinvestment` | Reinvest payable cash dividends in the same instrument. False retains cash. | Boolean |
+| `dividend_tax_enabled` | Deduct the engine's holding-period dividend tax at sale. | Boolean |
+| `capital_gain_tax_rate` | Apply a decimal rate to positive monthly realized gains after within-year loss offsets. The offsets reset each year. Zero disables this tax. | Finite number ≥ 0 |
+| `validate_price` | Check limit-order prices against allowed bounds before acceptance. | Boolean |
+| `matching_type` | Use the current daily close before slippage. | `"current_bar"` |
+| `price_limit` | Enforce matching restrictions on purchases at limit up and sales at limit down with engine tick tolerance. This is separate from price validation on submission. | Boolean |
+| `volume_limit` | Cap cumulative matched shares using the engine's participation ratio and tradable rounding. The ratio itself is outside the override set. | Boolean |
+| `inactive_limit` | Cancel orders when the daily bar's volume is zero. | Boolean |
+| `slippage_model` | Adjust the matching reference by a proportional price change. | `"PriceRatioSlippage"` |
+| `slippage` | Multiply buys by `1+r` and sells by `1−r`, clamped to available price limits. | Finite number 0 ≤ r < 1 |
+| `stock_min_commission` | Set a minimum per order in account currency. | Finite number ≥ 0 |
+| `stock_commission_multiplier` | Multiply the base stock commission rate of 0.0008. A zero multiplier leaves any minimum in place. | Finite number ≥ 0 |
+| `tax_multiplier` | Multiply sell-side stamp tax. Capital-gain and dividend taxes remain separate. | Finite number ≥ 0 |
+| `pit_tax` | True uses historical stamp-tax rates. False uses the fixed engine rate. | Boolean |
 
-`parameters=null`, an omitted object, or a null/omitted field inherits the corresponding `backtest.<field>` AppConfig default. Explicit `false` and `0` are overrides. Read defaults with `get_config` when needed, then pass study-specific assumptions in `parameters`. Strict tool schemas require every declared property in model-generated calls: use null for inherited fields. Values have strict types; strings and booleans are not numeric inputs. Resolve each invocation independently without changing AppConfig. A request to vary costs or execution assumptions for a study does not call `update_config`; a request to change future application defaults belongs to the configuration workflow.
+## Market data and identifiers
 
-Default values come from AppConfig: read `backtest.<field>` with `get_config` and verify the resolved `runtime`. The volume participation ratio itself is not exposed by `parameters`. Capital-gain loss offsets reset at the start of each year under the engine's calculation.
+In native mode (`backtest.use_cnequity=false`), RQAlpha uses the local bundle. Inspect instrument metadata and each symbol's observed daily-bar dates, including signal warmup and benchmark coverage. A loadable bundle or an overall market date span cannot establish continuous usable history for one instrument.
 
-The tool returns all 15 effective fields in `runtime` and saves the same values in `request.json.runtime`. Use these resolved values to verify comparisons. `backtest.use_cnequity`, bundle/configuration paths, artifact paths and inspection limits remain application settings rather than per-run parameters.
+For native inspection, `share_transformations` lists conversions with `predecessor_exists` and `successor_exists`. An ID query includes records referencing either endpoint even if its metadata is missing. An overview includes all records. Check effective dates and actual positions. A successor can appear outside the selected universe. For `InstrumentNotFound`, inspect the reported ID and its conversion references before attributing it to selection. Preserve the formal universe and isolate the event in a diagnostic run.
 
-## Market-data ownership
+In overlay mode (`backtest.use_cnequity=true`), CNEquity supplies daily OHLCV, turnover and adjustment factors for supported Shanghai and Shenzhen stocks. The native bundle remains necessary for instruments, calendars, limits, corporate actions, suspension evidence and fallback semantics. Native inspection is unavailable in this mode. Check the configured datasets, required interval, adjustment factors and actual run diagnostics. Do not infer support for ETFs or another asset type from stock coverage.
 
-The process configuration snapshot selects one of two backtest data paths.
+Use canonical RQAlpha order-book IDs such as `600519.XSHG` and `000001.XSHE`. A source may label the Shanghai stock `600519.SH`. Verify the mapping for each source. Keep point-in-time research data and its effective dates separate from simulation prices. A fixed membership snapshot supports a fixed-universe study only.
 
-With `backtest.use_cnequity=false`, strategy API calls flow through `RQAlpha DataProxy -> BaseDataSource -> RQAlpha bundle`, and the built-in CNEquity MCP server is not started. Other configured MCP research servers can still be available. Use `inspect_rqalpha_data` as the authority for native bundle instrument metadata and observed daily-bar ranges. Do not infer RQAlpha coverage from independently configured research sources.
+## Callback timing and data validity
 
-With `backtest.use_cnequity=true`, strategy API calls flow through `RQAlpha DataProxy -> CNEquityOverlayDataSource`. For Shanghai and Shenzhen stocks, CNEquity supplies daily OHLCV, turnover, and adjustment factors, while native RQAlpha data retains instruments, calendars, limits, corporate actions, suspension evidence, and fallback market semantics. The RQAlpha inspection Tool is not exposed in this mode.
+| Callback | Role |
+| --- | --- |
+| `init(context)` | Initialize state and call `update_universe`. History is unavailable here. |
+| `before_trading(context)` | Compute signals from completed history ending on the prior session. |
+| `handle_bar(context, bar_dict)` | Observe the current daily bar and place ordinary simulated orders. |
+| `after_trading(context)` | Check end-of-day state. Leave ordinary order placement to earlier callbacks. |
 
-Native inspection also returns `share_transformations`: the source conversion records with `predecessor_exists` and `successor_exists` indicating whether instrument metadata is present. A `symbols` query includes records where a requested ID is either endpoint, even when that ID itself is absent. An overview includes all conversion records. These are reference-integrity diagnostics; `available=true` establishes bundle loadability, and endpoint existence establishes metadata presence. Check effective dates and observed execution separately.
-
-An engine-generated successor holding can lie outside the strategy's selected universe. On `InstrumentNotFound`, inspect the reported ID and its conversion references before attributing it to stock selection. A missing conversion endpoint is a data dependency gap. Record the affected study case and isolate the event in a small diagnostic run; preserve the formal universe and interval while resolving it.
-
-Never invoke the CNEquity CLI, MCP, Python ingestion lifecycle, or RQAlpha bundle updater inside a strategy. CNEquity MCP remains an independent research/query plane in both modes; its availability does not identify the configured backtest source.
-
-## Instrument identifiers
-
-Use canonical RQAlpha order-book IDs in strategy code:
-
-- Shanghai: `600519.XSHG`
-- Shenzhen: `000001.XSHE`
-
-`600519.SH` is a CNEquity-style symbol; `600519.XSHG` is the strategy ID. Do not invent another symbol abstraction. The current CNEquity overlay is approved for Shanghai/Shenzhen stocks; do not assume an ETF or another instrument type is supported by that overlay without a concrete runtime acceptance.
-
-## Strategy lifecycle
-
-- `init(context)`: initialize durable in-run state and call `update_universe`. `history_bars` is not available here.
-- `before_trading(context)`: perform daily preparation before the session. In a daily backtest, daily history observed here ends at the previous trading day.
-- `handle_bar(context, bar_dict)`: read the current daily bars and place normal orders. `bar_dict[order_book_id]` is a daily bar, not an intraday snapshot.
-- `after_trading(context)`: record or update end-of-day strategy state; do not place ordinary orders here.
-
-All callbacks except `handle_bar` receive only `context` in the approved form.
-
-## Historical data and current bars
-
-Pinned signature:
-
-`history_bars(order_book_id, bar_count, frequency, fields=None, skip_suspended=True, include_now=False, adjust_type="pre")`
-
-Use `frequency="1d"`. Common stock fields are `datetime`, `open`, `high`, `low`, `close`, `volume`, and `total_turnover`. Prefer `adjust_type="pre"` unless the research question explicitly requires raw (`"none"`) or post-adjusted (`"post"`) prices. `skip_suspended=True` omits suspended days from the returned series.
-
-A single field name returns a one-dimensional NumPy array of that field's values. A list of fields returns a structured NumPy array: rows are bars and `bars["high"]` selects the high column. For example, inside `before_trading`:
+The pinned history signature is `history_bars(order_book_id, bar_count, frequency, fields=None, skip_suspended=True, include_now=False, adjust_type="pre")`. For daily bars use `"1d"`. A single field returns a one-dimensional NumPy array. A field list returns a structured array. For example, inside `before_trading` use the following pattern.
 
 ```python
 bars = history_bars(
@@ -94,64 +58,28 @@ bars = history_bars(
     adjust_type="pre",
 )
 if len(bars) < 60:
-    return  # Apply the strategy's specified insufficient-history policy.
+    return  # Follow the specified insufficient-history policy.
 high, low, volume = bars["high"], bars["low"], bars["volume"]
 ```
 
-Preserve the candidate's validity rules when filtering these columns. A zero-volume observation, insufficient history and an invalid price on a traded day are distinct cases. Propagate unexpected data/API failures with the instrument and observation context; use explicit eligibility checks for expected exclusions. The integrating agent verifies these cases for design-only submissions as well as generated executable strategies.
+- A 20-exchange-session return needs 21 completed closes, ending with the most recent completed session. Use `skip_suspended=False` for that exchange clock. The default `True` instead counts non-suspended observations. Distinguish raw (`"none"`), pre-adjusted (`"pre"`) and post-adjusted (`"post"`) observations.
+- Pre-start history can supply warmup on the very first simulation date. Check actual returned dates, length and validity. In the pinned daily runtime, `history_bars` during `handle_bar` can include today's daily bar even with `include_now=False`. Calculate prior-session signals in `before_trading`. Matching at the current close cannot by itself prevent look-ahead.
+- Use `bar_dict[stock]` for daily `open`, `high`, `low`, `close`, `volume` and `total_turnover`. A missing bar, a traded day with an invalid price, a zero-volume day and insufficient history need distinct handling. Apply the agreed exclusions and surface unexpected errors with instrument and observation context. Query `is_suspended(stock)` from `rqalpha.api` separately. The bar has no `is_suspended` field.
+- Avoid minute, tick, auction-volume and `open_auction` logic. Daily observations cannot reconstruct those paths. Leave bundle updates and data ingestion outside the strategy. Review source before execution. A Python strategy runs with local privileges, so exclude arbitrary file changes, downloads, shell calls, package installs, credential access and self-modifying code.
 
-Build signals in `before_trading` from completed historical bars by default:
+## Actual positions and targets
 
-`history_bars(stock, 21, "1d", "close", skip_suspended=False, include_now=False, adjust_type="pre")`
+The supported stock orders include `order_shares` for signed share amounts, `order_value` for signed cash, `order_percent` for fractions of current value, `order_target_value` for a final cash value and `order_target_percent` for a final weight. Account for board-lot rounding. Query `context.portfolio.cash`, `context.portfolio.total_value`, `get_position(stock)` or `get_positions()`. Avoid deprecated `context.portfolio.positions` access.
 
-These 21 completed closes support a 20-exchange-trading-day return, `closes[-1] / closes[0] - 1`, ending at the previous session. For momentum over L exchange trading days, request L+1 bars with `skip_suspended=False` and check the returned length. The default `skip_suspended=True` instead counts non-suspended observations; label that different horizon explicitly when intended.
+Discover held instruments from positive quantities, including names that have left the universe. Entries from `get_positions()` expose `order_book_id`, `quantity` and `market_value`. Include dropped holdings alongside candidates in `update_universe` to retain visibility. In a fixed complete universe it is sufficient to check every member's quantity.
 
-Historical warm-up uses data available before the configured backtest start. On the first simulation day, `history_bars` can already return the completed pre-start bars supplied by the configured source. Establish the first valid signal from actual coverage, returned dates and length, and verify the first observed rebalance in the run artifacts.
+At each rebalance, derive exits from actual holdings and retain unwanted positions as later exit candidates until quantity reaches zero. Define the retry schedule, including blocked sales. Reserve capacity or defer buys if a strict holding count matters. A target of K stocks alone cannot enforce that limit under suspension, partial fills, lots, T+1 or price and volume constraints.
 
-In the pinned daily runtime, `history_bars` called during `handle_bar` includes the current daily bar even with `include_now=False`; the flag alone does not establish prior-bar timing. Compute prior-day signals in `before_trading` and use them in `handle_bar`. If intentionally using the current close, state that information/execution assumption explicitly. RQAlpha does not prevent every logical look-ahead error.
+A returned order can expose `status`, `filled_quantity` and `message`. Search `artifacts.execution_log` for native creation and matching rejection messages by date and symbol. Check `diagnostics.warning_count`, `error_count` and `preview_truncated`. Counts cover emitted warning/error records. The trade table records fills. Neither source contains every order attempt. Reconcile after matching against end-of-day holdings. A weekly or monthly strategy should guard the rebalance date because `handle_bar` runs each trading day.
 
-Use `bar_dict[stock]` for the current daily `open`, `high`, `low`, `close`, `volume`, and `total_turnover`. A missing normal bar from the configured backtest source is an error; it is not a zero-volume observation. Do not infer minute paths, auction detail, or tick behavior from a daily bar.
+## Strategy examples
 
-Suspension status is a separate API: `is_suspended(stock)`, imported from `rqalpha.api`. A daily bar has no `is_suspended` field. Let the runner enforce trading restrictions even when the strategy also checks suspension status.
-
-## Trading and portfolio APIs
-
-Approved stock order subset:
-
-- `order_shares(id, amount)`: trade a signed share count; A-share quantities are rounded to board lots.
-- `order_value(id, cash_amount)`: trade a signed cash value.
-- `order_percent(id, percent)`: trade a signed fraction of current portfolio value.
-- `order_target_value(id, cash_amount)`: move one position toward a target value.
-- `order_target_percent(id, percent)`: move one position toward a target portfolio weight.
-
-Target-position APIs are usually clearer for rebalancing because they express the desired final allocation. For state, use `context.portfolio.cash`, `context.portfolio.total_value`, `get_position(order_book_id)`, and `get_positions()`. Avoid the deprecated `context.portfolio.positions` access path.
-
-### Actual positions and rebalance targets
-
-Keep desired targets separate from actual holdings. Each `get_positions()` entry exposes `order_book_id`, `quantity` and `market_value`; use positive quantities to discover held stocks, including stocks that left a changing universe. `get_position(stock).quantity` is suitable when checking every member of a fixed, complete universe, as in the supplied momentum assets.
-
-On each scheduled rebalance, derive sell candidates from actual positions and submit exits for holdings absent from the desired target. Keep remaining positions eligible for later exit attempts until observed quantity reaches zero. For a changing universe, include actual holdings with current candidates in `update_universe` so dropped constituents remain visible. Assigning a selected-stock list records the signal, not the outcome of orders.
-
-An order request can be rejected, partially filled or remain open; a returned order, when present, exposes `status`, `filled_quantity` and `message`. `run_backtest` preserves emitted native messages in `artifacts.execution_log`, including original order-creation and matching rejection reasons with their simulation dates and instrument IDs. The returned `diagnostics` contains warning/error counts and a bounded preview; `preview_truncated=true` calls for searching the full log. `artifacts.diagnostics` saves the same diagnostics with execution status. Counts cover native warning/error records, rather than representing a complete order ledger. Search the log for an affected date and instrument, then reconcile with actual positions after matching, using `after_trading` for end-of-day observation. Set the retry schedule and the handling of blocked exits in the strategy definition. If a strict holdings limit is required, reserve capacity for retained positions or defer replacement buys; a target of K stocks alone does not guarantee K actual holdings. Board lots, T+1, suspension and price/volume limits can all cause deviations.
-
-The daily runtime calls `handle_bar` every trading day, so no scheduler is needed for daily work. For weekly or monthly rebalancing, use a small date/state guard unless a separately tested requirement justifies scheduler helpers; do not import minute-time scheduling semantics.
-
-## Unsupported and forbidden patterns
-
-Do not use:
-
-- minute/tick assumptions, minute APIs, or intraday-only market-data semantics;
-- `open_auction` callbacks, auction bars, or auction-volume APIs; the CNEquity overlay additionally rejects them at runtime;
-- future data or unacknowledged current-bar-close timing assumptions;
-- automatic CNEquity init/daily/retry/backfill commands or automatic RQAlpha bundle downloads;
-- MCP calls inside strategy execution;
-- network calls, package installation, shell/subprocess execution, secret access, unrelated host filesystem mutation, or self-modifying source.
-
-A strategy file should primarily describe trading logic. Approval authorizes execution but is not a Python sandbox.
-
-## Canonical examples
-
-The following are complete daily strategies. They use locally accepted canonical IDs; choose instruments whose configured backtest source contains the requested period.
+Choose instruments with verified coverage for the intended interval. These examples illustrate callback structure and targets. They leave costs and matching to the runner.
 
 ### 1. Buy and hold (minimal skeleton)
 
@@ -244,46 +172,21 @@ def handle_bar(context, bar_dict):
     context.last_rebalance = month
 ```
 
-## Common mistakes
+## Verification and comparison
 
-| Mistake | Preferred correction |
+Before expanding the study, check the request, source snapshot, SHA-256, effective runtime, date range, capital, benchmark and data source. Compare actual quantities, weights, cash, turnover and attempted exits with independently computed targets. Inspect residual holdings after membership changes. A blocked exit followed by a scheduled retry differs from a forgotten holding. Investigate material unexplained deviations in a bounded diagnostic run. If logic changes, repeat all affected cases. Matching NAV paths alone cannot establish whether two strategies executed identical logic.
+
+An engine failure after allocation generally retains `request.json`, `strategy.py`, `execution.log` and `diagnostics.json`. Preserve paths and safe diagnostics. A failed simulation cannot support a performance claim. Treat logs as potentially sensitive even where redaction is available.
+
+Use matching capital, interval, execution policy and costs unless the research variable calls for a difference. Different capital can affect board-lot rounding, minimum fees and volume constraints. Preserve units, observation dates, denominators and exposure definitions.
+
+| Measure | Calculation and reporting |
 | --- | --- |
-| CNEquity symbol such as `600519.SH` in strategy code | Use `600519.XSHG`. |
-| Daily `handle_bar` history accidentally includes the current bar | Compute prior-day signals in `before_trading`; `include_now=False` alone does not exclude it. |
-| Signal/execution timing is implicit | State the timing model and use prior completed bars by default. |
-| `open_auction` or auction-volume API | Explain that truthful auction data is unsupported; do not run it. |
-| Minute API in the daily runtime | Redesign the strategy around daily observations. |
-| Runtime configuration inside the strategy | Leave configuration to InvestOrch Agent's runner. |
-| Strategy repairs/downloads data | Surface the coverage/bundle error to the human. |
-| Filesystem, network, or subprocess side effects | Keep the file focused on deterministic trading logic. |
-| Missing bar treated as zero volume | Let the configured data source and runner validation fail closed. |
+| Mean daily equity exposure | Average the stock market value divided by total portfolio value on each observed close. Entry weight gives only the initial target. |
+| N daily returns | Start with `NAV[0] / initial_NAV - 1` and follow with each change from the preceding close. Include first-day costs. Apply the same boundary to the benchmark. |
+| Compound annualized return | Use `(final_NAV / initial_NAV) ** (D / N) - 1`, stating annualization factor D and observation count N. A short-window projection offers limited evidence. |
+| Volatility and Sharpe | State annualization, standard-deviation convention and risk-free rate. Reconcile definitions before comparing with engine values. |
+| CAGR difference | Report `g_strategy - g_baseline` in percentage points. |
+| Geometric annual relative return | Report `(1 + g_strategy) / (1 + g_baseline) - 1` in percent. This is the convention for `excess_annual_returns`. |
 
-## Acceptance and comparison
-
-Before expanding a representative run, verify both:
-
-1. **Provenance:** saved request, strategy snapshot/hash, parameters, interval, capital, benchmark and data source match the intended inputs; returned `runtime` equals `request.json.runtime` and the intended effective execution policy.
-2. **Strategy behavior:** read the snapshot and inspect actual `stock_positions`, `trades`, portfolio/account tables and native execution log. Compare observed holdings counts, weights, cash, turnover and exit attempts with the strategy's selection, rebalance and blocked-exit rules. For changing universes, check residual holdings against membership effective on each observed date, including after removals. Investigate excess counts, persistent unwanted positions and rejected/unfilled orders before scaling. Exported trades record fills; native log messages provide emitted rejection reasons. Where the log leaves a material deviation unexplained, use a bounded diagnostic run. A passing hash/table-existence check establishes provenance, not strategy correctness.
-
-Failed engine calls preserve `request.json`, the strategy snapshot, `execution.log` and `diagnostics.json` under a unique run directory. Their original exception feedback includes these Workspace-relative paths. A failed run has no successful performance summary; use its inputs and native log to diagnose and retry the same case. Log artifacts retain native message text while redacting configured credentials and omitting exception-wrapper source/local-variable dumps.
-
-Accept a run only when deviations have an evidenced explanation consistent with the agreed strategy definition. A failed exit that is retried under that definition differs from a forgotten holding. Repair a logic error and rerun affected results before using them in a comparison. Apply relevant checks to the full matrix as well as the representative case.
-
-Identical portfolio series can result from different strategies selecting the same holdings in the observed window. Check snapshots, signals and fills before interpreting equality; matching outputs alone do not prove duplicated execution or corrupted artifacts. Missing supporting artifacts leave that check unverified, rather than establishing an integrity failure.
-
-Use the same initial cash, period, execution constraints and cost policy for paired controls unless the research question explicitly varies them. If capital differs, board-lot rounding, minimum fees and volume constraints can affect the comparison; report the difference and test it before attributing the return gap to stock selection. State actual currency amounts and units from saved requests.
-
-Define each reported metric from its actual observations, timestamps and denominator. Distinguish entry allocation, daily closing equity exposure and mean exposure. Mean daily equity exposure is the arithmetic mean of each observed day's stock market value divided by that day's total portfolio value; state the observation window. Compute this series from saved account/position tables rather than relabeling the entry allocation as its average.
-
-For a window with N trading observations and an annualization convention of D trading days, compound annualized return is `(final_NAV / initial_NAV) ** (D / N) - 1`. State D and N; a short-window annualized return is a mechanical compound projection, not linear scaling or evidence about a future year.
-
-When deriving daily returns from N saved end-of-day NAV observations, prepend the request's initial NAV: the first return is `NAV[0] / initial_NAV - 1`, followed by each day's change from the preceding close. This gives N returns, including first-day fees or market moves. Apply the same boundary to the benchmark; do not silently discard its first day with `pct_change().dropna()`. For volatility and Sharpe, state the annualization factor, standard-deviation convention and risk-free rate, and reconcile any difference from engine metrics before presenting them as equivalent.
-
-A discrepancy from an engine ratio establishes a difference in results; its cause requires evidence about the engine's formula and inputs. If those are unavailable, report the unresolved definition rather than infer an engine defect or a particular risk-free rate from numerical guesses.
-
-Use consistent comparison metrics for every baseline. For strategy CAGR g_s and baseline CAGR g_b over the same interval:
-
-- CAGR difference is `g_s - g_b`, reported in percentage points.
-- Geometric annual relative return is `(1 + g_s) / (1 + g_b) - 1`, reported as a percent. RQAlpha's `excess_annual_returns` uses this geometric convention.
-
-Keep these columns separate. Differences between geometric relative returns are not additive contribution components; paired return gaps alone do not identify causal momentum, cost or signal effects. Attribution requires controls that isolate the claimed factor. Check each narrative claim against all relevant table rows, and limit trend/optimality claims to tested parameters and samples. Fixed snapshot membership supports a fixed-universe study; historical index membership requires dated point-in-time inputs.
+Avoid attributing gaps to a particular factor without isolating it. Check the narrative against every relevant row and limit claims to tested parameters and observed data. When a ratio differs, verify the formula and inputs before assigning a cause.

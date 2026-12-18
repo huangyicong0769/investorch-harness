@@ -1,7 +1,7 @@
 ---
 name: skill-creator
 description: Create, revise, or fork reusable InvestOrch Skills. Use when the user wants a repeatable task workflow or customization of an installed Skill.
-version: 1.0.2
+version: 1.0.3
 ---
 
 # Create a Skill

@@ -1,276 +1,44 @@
-# Portfolio one-shot example
+# Check a completed purchase
 
-User request: “In my existing Core CNY Portfolio, record the already executed purchase of 100 shares of 600000 on Shanghai at CNY 10.00 per share, executed on 2025-01-02 at 10:00 Asia/Shanghai. Commission was CNY 5.00, tax zero, other fees zero. Show the accounting result.”
+Suppose a user asks to record an already executed purchase in the Core CNY portfolio. Their confirmation shows 100 shares of 600000 on the Shanghai exchange at CNY 10.00 on 2025-01-02 at 10:00 in Shanghai, commission CNY 5.00, tax zero and other fees zero.
 
-Inputs: the user supplies every trade fact, including explicit zero fees and historical time. This example starts with one active Core Portfolio, CNY 10,000 opening cash, no holdings, and a single opening Ledger entry. The following returns are **illustrative example JSON**, not real account or execution evidence. `example-core-id` is obtained from discovery in this example; use the actual returned ID when executing. Normal mutation approval applies.
+Use the [operation guide](operations.md) to read and write. The example IDs below are placeholders. Retrieve the actual IDs from the selected instance.
 
-## Load the domain instructions
+## Establish the opening facts
 
-```json
-{
-  "tool": "load_skill",
-  "arguments": {
-    "name": "investorch-portfolio"
-  }
-}
-```
-Selected fields of the illustrative return (the actual return also includes full Skill content and description):
+The active list has one matching portfolio. The detail view shows CNY 10,000.00 and no holdings. The Ledger has one entry, an opening cash amount of `"10000.00"`, with `total=returned=1` and `has_older=false`. The complete history contains no matching purchase. If it were incomplete or a match were plausible, settle that before writing.
+
+## Record once
+
+Use the discovered portfolio ID and the following facts, including the explicit zeroes.
 
 ```json
 {
-  "name": "investorch-portfolio",
-  "version": "1.1.0",
-  "resources": [
-    "references/examples.md"
-  ]
+  "code": "600000",
+  "market": "XSHG",
+  "side": "BUY",
+  "quantity": "100",
+  "price": "10.00",
+  "commission": "5.00",
+  "tax": "0",
+  "other_fee": "0",
+  "effective_at": "2025-01-02T10:00:00+08:00"
 }
 ```
 
-## Identify and inspect
+A successful receipt contains an operation ID, one entry summary and the projected state keyed by portfolio ID. Suppose these are `op-2`, `trade-2` and `p`. The entry should have sequence 2, type `TRADE` and the same economic instant as the confirmation. Keep the separate recording timestamp for audit.
 
-```json
-{
-  "tool": "list_portfolios",
-  "arguments": {
-    "include_archived": false
-  }
-}
-```
-```json
-{
-  "portfolios": [
-    {
-      "portfolio_id": "example-core-id",
-      "name": "Core",
-      "description": null,
-      "status": "ACTIVE",
-      "base_currency": "CNY",
-      "strategy_binding": null
-    }
-  ]
-}
-```
+## Verify durable state
 
-Exactly one active Core CNY match is returned. If the name is ambiguous, resolve identity before mutation. Use its returned `portfolio_id` for both reads:
+Read portfolio `p` and its Ledger again. Find `trade-2` in `op-2`. Match all amounts, side, instrument and time with the confirmation using decimal arithmetic. Check the position and cash against both the receipt and the fresh state.
 
-```json
-{
-  "tool": "get_portfolio",
-  "arguments": {
-    "portfolio_id": "example-core-id"
-  }
-}
-```
-```json
-{
-  "portfolio": {
-    "portfolio_id": "example-core-id",
-    "name": "Core",
-    "description": null,
-    "status": "ACTIVE",
-    "base_currency": "CNY",
-    "strategy_binding": null,
-    "created_at": "2025-01-01T09:00:00+08:00",
-    "updated_at": "2025-01-01T09:00:00+08:00"
-  },
-  "state": {
-    "portfolio_id": "example-core-id",
-    "cash": {
-      "CNY": "10000"
-    },
-    "holdings": []
-  }
-}
-```
-```json
-{
-  "tool": "get_portfolio_ledger",
-  "arguments": {
-    "portfolio_id": "example-core-id",
-    "limit": 50
-  }
-}
-```
-```json
-{
-  "portfolio_id": "example-core-id",
-  "entries": [
-    {
-      "entry_id": "example-opening-entry",
-      "operation_id": "example-opening-operation",
-      "sequence": 1,
-      "entry_type": "OPENING_CASH",
-      "effective_at": "2025-01-01T09:00:00+08:00",
-      "recorded_at": "2025-01-01T09:00:01+08:00",
-      "source": "user",
-      "external_ref": null,
-      "payload": {
-        "currency": "CNY",
-        "amount": "10000"
-      }
-    }
-  ],
-  "returned": 1,
-  "total": 1,
-  "has_older": false
-}
-```
+| Measure | Calculation | Expected |
+| --- | --- | ---: |
+| Gross consideration | 100 × 10.00 | CNY 1,000.00 |
+| Total cost | 1,000.00 + 5.00 | CNY 1,005.00 |
+| Average cost | 1,005.00 ÷ 100 | CNY 10.05 |
+| Cash | 10,000.00 − 1,005.00 | CNY 8,995.00 |
 
-The Portfolio is active, has enough logical cash, and contains no matching trade. `has_older=false` makes this a complete history for this fixture. A truncated history is not proof that an older trade is absent. This is an executed trade, so use `record_portfolio_trade`, rather than opening state, external capital, income, or an adjustment. Derive the timezone offset +08:00 from the supplied Asia/Shanghai historical time.
+A concise response can say “I recorded the completed purchase in Core and verified entry `trade-2` in operation `op-2`. You now have 100 shares of 600000/XSHG at a total cost of CNY 1,005.00 and logical cash of CNY 8,995.00. No broker order was sent.”
 
-## Record the executed fact
-
-```json
-{
-  "tool": "record_portfolio_trade",
-  "arguments": {
-    "portfolio_id": "example-core-id",
-    "code": "600000",
-    "market": "XSHG",
-    "side": "BUY",
-    "quantity": "100",
-    "price": "10.00",
-    "commission": "5.00",
-    "tax": "0",
-    "other_fee": "0",
-    "effective_at": "2025-01-02T10:00:00+08:00"
-  }
-}
-```
-```json
-{
-  "operation_id": "example-trade-operation",
-  "entries": [
-    {
-      "entry_id": "example-trade-entry",
-      "sequence": 2,
-      "entry_type": "TRADE",
-      "effective_at": "2025-01-02T10:00:00+08:00",
-      "recorded_at": "2025-01-02T10:05:00+08:00",
-      "portfolio_id": "example-core-id"
-    }
-  ],
-  "states": {
-    "example-core-id": {
-      "portfolio_id": "example-core-id",
-      "cash": {
-        "CNY": "8995.00"
-      },
-      "holdings": [
-        {
-          "instrument": {
-            "code": "600000",
-            "market": "XSHG"
-          },
-          "quantity": "100",
-          "total_cost": "1005.00",
-          "average_cost": "10.05"
-        }
-      ]
-    }
-  }
-}
-```
-
-Retain the returned operation and entry identifiers. Deterministic accounting is 100 × 10.00 + 5.00 = CNY 1,005.00; expected cash is CNY 8,995.00 and recognized cost is CNY 1,005.00. The tool records that fact; it submits no broker order.
-
-## Read back the durable result
-
-```json
-{
-  "tool": "get_portfolio",
-  "arguments": {
-    "portfolio_id": "example-core-id"
-  }
-}
-```
-```json
-{
-  "portfolio": {
-    "portfolio_id": "example-core-id",
-    "name": "Core",
-    "description": null,
-    "status": "ACTIVE",
-    "base_currency": "CNY",
-    "strategy_binding": null,
-    "created_at": "2025-01-01T09:00:00+08:00",
-    "updated_at": "2025-01-01T09:00:00+08:00"
-  },
-  "state": {
-    "portfolio_id": "example-core-id",
-    "cash": {
-      "CNY": "8995.00"
-    },
-    "holdings": [
-      {
-        "instrument": {
-          "code": "600000",
-          "market": "XSHG"
-        },
-        "quantity": "100",
-        "total_cost": "1005.00",
-        "average_cost": "10.05"
-      }
-    ]
-  }
-}
-```
-```json
-{
-  "tool": "get_portfolio_ledger",
-  "arguments": {
-    "portfolio_id": "example-core-id",
-    "limit": 50
-  }
-}
-```
-```json
-{
-  "portfolio_id": "example-core-id",
-  "entries": [
-    {
-      "entry_id": "example-opening-entry",
-      "operation_id": "example-opening-operation",
-      "sequence": 1,
-      "entry_type": "OPENING_CASH",
-      "effective_at": "2025-01-01T09:00:00+08:00",
-      "recorded_at": "2025-01-01T09:00:01+08:00",
-      "source": "user",
-      "external_ref": null,
-      "payload": {
-        "currency": "CNY",
-        "amount": "10000"
-      }
-    },
-    {
-      "entry_id": "example-trade-entry",
-      "operation_id": "example-trade-operation",
-      "sequence": 2,
-      "entry_type": "TRADE",
-      "effective_at": "2025-01-02T10:00:00+08:00",
-      "recorded_at": "2025-01-02T10:05:00+08:00",
-      "source": "agent",
-      "external_ref": null,
-      "payload": {
-        "instrument": {
-          "code": "600000",
-          "market": "XSHG"
-        },
-        "side": "BUY",
-        "quantity": "100",
-        "price": "10.00",
-        "commission": "5.00",
-        "tax": "0",
-        "other_fee": "0"
-      }
-    }
-  ],
-  "returned": 2,
-  "total": 2,
-  "has_older": false
-}
-```
-
-Match the new entry’s `entry_id` and `operation_id` to the mutation return, then compare its payload and economic timestamp with the user facts. The readback confirms quantity 100, total cost 1,005.00, average cost 10.05, and logical cash 8,995.00. If any mismatch occurs, report it and investigate through Portfolio tools; do not repeat a potentially successful mutation or edit storage directly.
-
-Final answer example: “Recorded the executed purchase in Core: 100 shares of 600000/XSHG at CNY 10.00, plus CNY 5.00 commission, at 2025-01-02 10:00 +08:00. Ledger entry example-trade-entry in operation example-trade-operation reads back correctly. Logical cash is CNY 8,995.00; the holding is 100 shares with cost CNY 1,005.00. No broker order was submitted.”
+If the receipt is missing, look up the confirmed facts in the Ledger. A timeout alone gives no basis for repeating the purchase.
