@@ -50,9 +50,6 @@ investorch-agent = "investorch_harness.cli:entrypoint"
 requires = ["uv_build==0.13.5"]
 build-backend = "uv_build"
 
-[tool.uv]
-find-links = ["wheelhouse"]
-
 [tool.uv.build-backend]
 module-name = "investorch_harness"
 

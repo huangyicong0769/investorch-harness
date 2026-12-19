@@ -15,7 +15,7 @@ InvestOrch Harness 0.1.0 是 InvestOrch Core 0.4.x 的实验性客户端，保�
 ```bash
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python \
-  ./investorch-0.4.0-py3-none-any.whl \
+  ./investorch-*.whl \
   ./investorch_harness-0.1.0-py3-none-any.whl
 export HOME="$(mktemp -d)"
 .venv/bin/investorch-agent web --port 1334
@@ -41,7 +41,7 @@ investorch-agent web --root "$DIR" --port 1334
 待 Core 和 Harness 发布后，各自安装为独立工具。单独安装 Harness 时，其私有环境中的 Core 命令不会自动出现在当前 Shell 的搜索路径。
 
 ```bash
-uv tool install --python 3.12 'investorch==0.4.0'
+uv tool install --python 3.12 'investorch>=0.4.0,<0.5'
 uv tool install --python 3.12 ./investorch_harness-0.1.0-py3-none-any.whl
 investorch-agent web
 ```
@@ -58,12 +58,10 @@ Harness 首版按独立 GitHub Release 准备。通过 `uv tool uninstall invest
 
 ## 开发和验证
 
-锁文件从 `wheelhouse/` 读取 Core wheel。发布前使用经审核的本地文件和摘要，发布后可用 `scripts/prepare_core.py --pypi` 获取锁定版本。
+`uv sync` 从项目声明的兼容范围安装依赖，并生成本地 `uv.lock`。使用未发布的 Core 时，可先将 `UV_FIND_LINKS` 设为已核验 wheel 所在目录的绝对路径。测试只需安装 Python 依赖和本仓库资源。
 
 ```bash
-uv run --no-project --python 3.12 python scripts/prepare_core.py \
-  --wheel "$CORE_WHEEL" --sha256 "$CORE_SHA256"
-uv sync --locked --dev --reinstall-package investorch
+uv sync --dev
 uv run --locked python scripts/bundle_skills.py --check
 uv run --locked ruff format --check .
 uv run --locked ruff check .

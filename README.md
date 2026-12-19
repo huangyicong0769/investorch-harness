@@ -15,7 +15,7 @@ In an empty directory, place both reviewed wheels and verify their SHA-256 diges
 ```bash
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python \
-  ./investorch-0.4.0-py3-none-any.whl \
+  ./investorch-*.whl \
   ./investorch_harness-0.1.0-py3-none-any.whl
 export HOME="$(mktemp -d)"
 .venv/bin/investorch-agent web --port 1334
@@ -41,7 +41,7 @@ After stopping Web, use `investorch-agent --root "$DIR"` for TUI or `investorch-
 After Core and Harness are released, install Core and the reviewed Harness wheel as separate tools. A private dependency in a tool environment does not put its command on your shell path.
 
 ```bash
-uv tool install --python 3.12 'investorch==0.4.0'
+uv tool install --python 3.12 'investorch>=0.4.0,<0.5'
 uv tool install --python 3.12 ./investorch_harness-0.1.0-py3-none-any.whl
 investorch-agent web
 ```
@@ -58,12 +58,10 @@ The first release is prepared for GitHub distribution. The client has no inherit
 
 ## Develop and verify
 
-The lock file expects a portable Core wheel under `wheelhouse/`. Before publication use the local reviewed wheel and its digest. After publication use `scripts/prepare_core.py --pypi` for the locked version.
+`uv sync` resolves the declared dependency ranges and writes a local `uv.lock`. To use an unpublished Core, set `UV_FIND_LINKS` to the absolute directory containing the verified wheel. The tests use installed Python dependencies and the resources in this repository.
 
 ```bash
-uv run --no-project --python 3.12 python scripts/prepare_core.py \
-  --wheel "$CORE_WHEEL" --sha256 "$CORE_SHA256"
-uv sync --locked --dev --reinstall-package investorch
+uv sync --dev
 uv run --locked python scripts/bundle_skills.py --check
 uv run --locked ruff format --check .
 uv run --locked ruff check .

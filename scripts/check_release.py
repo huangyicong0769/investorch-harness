@@ -32,13 +32,8 @@ def main() -> None:
     frontend = json.loads(Path("frontend/package.json").read_text())
 
     frontend_lock = json.loads(Path("frontend/package-lock.json").read_text())
-    packages = tomllib.loads(Path("uv.lock").read_text())["package"]
-    locked = {package["name"]: package["version"] for package in packages}
-    skills = json.loads(Path("vendor/skills.lock.json").read_text())
     if project["name"] != "investorch-harness" or set(project["scripts"]) != {"investorch-agent"}:
         raise SystemExit("Unexpected release identity or console entry point")
-    if f"investorch{skills['core']}" not in project["dependencies"] or not locked["investorch"].startswith("0.4."):
-        raise SystemExit("The pinned Skills and Core versions must match the declared dependency")
     if frontend["name"] != "investorch-harness-web":
         raise SystemExit("Unexpected frontend identity")
 
@@ -47,7 +42,6 @@ def main() -> None:
         "frontend/package.json": frontend["version"],
         "frontend/package-lock.json": frontend_lock["version"],
         "frontend/package-lock.json root": frontend_lock["packages"][""]["version"],
-        "uv.lock": locked["investorch-harness"],
     }
     mismatches = {source: value for source, value in versions.items() if value != version}
     if mismatches:

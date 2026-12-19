@@ -70,5 +70,6 @@ temp/
 *.swp
 *.swo
 
-# Local Core candidate for locked development environments
+# Local Python resolution and optional wheel directory
+/uv.lock
 /wheelhouse/

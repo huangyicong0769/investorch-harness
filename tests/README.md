@@ -1,7 +1,5 @@
-# End-to-end checks
+# Testing InvestOrch Harness
 
-Prepare the verified Core wheel as described in [the development guide](../README.md), then run `uv run --locked pytest`. The test suite uses isolated roots, real SQLite databases and controlled model connections. The synthetic market study runs the reviewed example from the pinned Skill collection. Do not substitute private strategy files, market data or account credentials.
+Follow the [development setup](../README.md#develop-and-verify) and run `uv run --locked pytest`. Tests use temporary instances, SQLite databases and controlled model responses. They exercise client behavior through the installed Python API. Backtest tool tests inject a service result to check approval, display and failure handling. Skill importer tests generate minimal archives in temporary directories.
 
-The 0.3.3 baseline has 151 test IDs. Harness keeps 148 IDs. The three tests in `test_portfolio_migration_cli_behavior.py` and their SQL fixtures moved to Core. `test_skill_cli_behavior.py` covers the explicit binding requirement, including refusal before adoption. `test_web_management_behavior.py` distinguishes new Core-only Setup, explicit adoption of a configuration-only root and recovery after lost databases.
-
-Use `scripts/qualify_management_storage.py` for the full backup and restoration rehearsal. `scripts/smoke_distributions.py` runs outside the checkout. See [the release checklist](../docs/Publishing.md).
+`uv run --locked python scripts/bundle_skills.py --check` verifies the six built-ins and the client operation guides. `scripts/qualify_management_storage.py` exercises full backup, redaction and restoration. `scripts/smoke_distributions.py` installs the client outside the checkout and checks Setup and the `investorch-agent` entry point. See the [release checklist](../docs/Publishing.md).

@@ -1,17 +1,11 @@
 # Prepare a Harness release
 
-This project has no inherited publisher, deployment environment or automatic upload step. CI uses read-only repository permissions. Its package matrix checks Python 3.12, 3.13 and 3.14. The experimental first release uses a separately reviewed GitHub wheel and sdist.
+## Validate the client
 
-## Candidate inputs
-
-1. Record the exact Harness commit, reviewed Core wheel digest and Skills archive digest. Keep the wheel outside source control. Match the Skills archive against `vendor/skills.lock.json`. The first release order is Core, Skills, then Harness.
-2. For a local Core candidate, export `CORE_WHEEL` and `CORE_SHA256` from the reviewed build records and run the following commands. When Core has been published, use `uv run --no-project --python 3.12 python scripts/prepare_core.py --pypi` instead. CI uses that official source. Before publication the checks must be run locally with the supplied candidate.
-3. The editable lock uses `wheelhouse/` only for the Core wheel. The installed project declares `investorch>=0.4.0,<0.5` and contains no checkout references. Reinstall the package when replacing an unpublished wheel at the same version.
+Install the dependencies declared in `pyproject.toml`. For an unpublished compatible dependency, set `UV_FIND_LINKS` to an absolute directory containing the verified wheel before running these commands. In a clean checkout, `uv sync` creates a local environment and lock. Keep that resolution for the rest of the run.
 
 ```bash
-uv run --no-project --python 3.12 python scripts/prepare_core.py \
-  --wheel "$CORE_WHEEL" --sha256 "$CORE_SHA256"
-uv sync --locked --dev --reinstall-package investorch
+uv sync --dev
 uv run --locked python scripts/bundle_skills.py --check
 uv run --locked python scripts/check_release.py --tag v0.1.0
 uv run --locked ruff check .
@@ -20,7 +14,19 @@ uv run --locked pytest
 uv run --locked python scripts/qualify_management_storage.py
 ```
 
-The release checker validates a proposed version string without creating a tag. To advance Skills, review a fixed archive and its notices, update its version and filename in `scripts/bundle_skills.py`, and place it in `vendor/`. Run `uv run --locked python scripts/bundle_skills.py --refresh "$SKILLS_SHA256"`. Inspect the generated diff and rerun `--check`. Never use that maintainer command against an installed workspace.
+The release checker compares the proposed tag with the Python and frontend metadata and checks the release notes. The storage rehearsal uses synthetic data.
+
+## Update the built-in workflows
+
+Routine checks use the client files and [inventory](../vendor/skills.lock.json). To import a new release, obtain the archive and its SHA-256 digest from a trusted source. Review the license, workflow changes and operation mappings. Set `SKILLS_ZIP` to the archive path and `SKILLS_SHA256` to the reviewed digest.
+
+```bash
+uv run --locked python scripts/bundle_skills.py --archive "$SKILLS_ZIP" --refresh "$SKILLS_SHA256"
+uv run --locked python scripts/bundle_skills.py --archive "$SKILLS_ZIP" --check
+git diff -- src/investorch_harness/resources/skills vendor/skills.lock.json
+```
+
+Commit the generated client resources and inventory. Keep the input archive outside the repository. Existing installations pick up changes with `investorch-agent --update`.
 
 ## Build and inspect
 
@@ -35,8 +41,6 @@ uv run --no-project --python 3.12 python scripts/smoke_distributions.py --python
 uv run --no-project --python 3.12 python scripts/smoke_distributions.py --python 3.14
 ```
 
-The smoke script compares runtime files, checks both package records and console scripts, installs each format in an independent environment, runs production Web Setup without inference and writes `dist/SHA256SUMS`. Check that no user data, external wheel, old business module or publisher configuration appears. Run `uv run --locked python scripts/qualify_release_runtime.py --evidence-dir "$PRIVATE_EVIDENCE"` on macOS to exercise native PTY clients. The optional real-provider scripts require separate credentials and authorization.
+The smoke script compares the client runtime files, checks the client entry point and starts production Web Setup without inference in independent installations. It writes `dist/SHA256SUMS`. On macOS, exercise native terminal clients with `uv run --locked python scripts/qualify_release_runtime.py --evidence-dir "$PRIVATE_EVIDENCE"`. Keep terminal captures and instance files private.
 
-## Review and publication
-
-Keep candidates local and identify them by commit and digest. Review the diff, bilingual notes, ownership mapping, migration and rollback evidence before opening a PR or creating a repository. After the owner has separately authorized publication, verify the target repository, branch rules and source commit. Use only the reviewed archives and checksums. Check public downloads against the recorded digests and repeat a clean install. Never upload the evidence directory or local instance files.
+Publish only the reviewed wheel, source distribution, checksums and release notes. Verify the downloads against the recorded digests and repeat a clean install.

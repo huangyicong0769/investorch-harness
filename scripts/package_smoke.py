@@ -2,14 +2,15 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from contextlib import contextmanager
 from importlib.metadata import distribution
-from importlib.util import find_spec
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import ProxyHandler, Request, build_opener
@@ -121,20 +122,12 @@ def main() -> None:
         "Issues": "https://github.com/huangyicong0769/investorch-harness/issues",
         "Repository": "https://github.com/huangyicong0769/investorch-harness.git",
     }
-    assert {entry.name for entry in package_distribution.entry_points if entry.group == "console_scripts"} == {
-        "investorch-agent"
-    }
-    core = distribution("investorch")
-    assert core.version.startswith("0.4.")
-    assert {entry.name for entry in core.entry_points if entry.group == "console_scripts"} == {"investorch"}
-    assert set(core.files or ()).isdisjoint(package_distribution.files or ())
+    assert {
+        entry.name: entry.value for entry in package_distribution.entry_points if entry.group == "console_scripts"
+    } == {"investorch-agent": "investorch_harness.cli:entrypoint"}
     requires = package_distribution.requires or []
-    assert any(
-        requirement.startswith("investorch") and ">=0.4.0" in requirement and "<0.5" in requirement
-        for requirement in requires
-    )
-    assert not any(req.lower().startswith(("rqalpha", "cnequity")) or " @ " in req for req in requires)
-    assert find_spec("cnequity") is None
+    assert any(re.match(r"^investorch(?:$|[<>=!~; (])", requirement) for requirement in requires)
+    assert not any(req.lower().startswith(("rqalpha", "cnequity")) or "@" in req for req in requires)
     for obsolete in ("portfolio", "backtest", "application/portfolios.py", "portfolio_presentation.py"):
         assert not (installed_package / obsolete).exists()
     assert not any(
@@ -158,9 +151,10 @@ def main() -> None:
 
     executable = shutil.which("investorch-agent")
     assert executable is not None
-    _run([executable, "--help"])
+    help_text = _run([executable, "--help"]).stdout
+    assert help_text == _run([sys.executable, "-m", "investorch_harness", "--help"]).stdout
     versions = _run([executable, "--version"]).stdout
-    assert package_distribution.version in versions and core.version in versions
+    assert versions.startswith(f"investorch-harness {package_distribution.version} ")
     _run([executable, "web", "--help"])
 
     with tempfile.TemporaryDirectory(prefix="investorch-package-smoke-") as temp_dir:
@@ -184,28 +178,19 @@ def main() -> None:
             created = request(origin, "/api/sessions", method="POST")
             assert created["session"]["session_id"]
             assert request(origin, "/api/setup/complete", method="POST")["status"] == "ready"
-        assert (root / "core.toml").is_file()
-        assert (root / "state/harness.json").is_file()
-        assert (root / "state/sessions.db").is_file()
-        assert (root / "state/portfolio.db").is_file()
-        core_executable = shutil.which("investorch")
-        assert core_executable is not None
-        response = _run(
-            [core_executable, "portfolio", "list", "--root", str(root), "--json"], env={**os.environ, "HOME": str(home)}
-        )
-        assert json.loads(response.stdout)["data"]["portfolios"] == []
+        assert (config.state_dir / "harness.json").is_file()
+        assert config.sessions_db.is_file()
         update = _run([executable, "--update", "--root", str(root)], env={**os.environ, "HOME": str(home)})
         assert "unchanged=6" in update.stdout
         assert not (home / ".investorch").exists()
         assert (root / "investorch.toml").is_file()
         assert (root / "mcp.toml").is_file()
-        assert (root / "state").is_dir()
 
-        workspace = root / "workspace"
+        workspace = config.workspace_dir
         assert (workspace / "MEMORY.md").read_bytes() == (resources / "MEMORY.md.template").read_bytes()
         assert not (workspace / "memory" / "configuration.md").exists()
         assert not (workspace / "memory" / "rqalpha.md").exists()
-        registry_path = root / "state" / "skills.json"
+        registry_path = config.state_dir / "skills.json"
         registry = json.loads(registry_path.read_text(encoding="utf-8"))
         assert registry == {
             "schema_version": 1,
@@ -227,7 +212,6 @@ def main() -> None:
                 "production_setup": "passed",
                 "same_process_host": "passed",
                 "provider_requests": 0,
-                "core": core.version,
                 "harness": package_distribution.version,
                 "bundled_skills": len(BUILTIN_SKILLS),
             }

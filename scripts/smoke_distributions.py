@@ -13,7 +13,7 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-from prepare_core import ROOT, core_requirement
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def verify_layout(dist: Path) -> tuple[Path, Path]:
@@ -63,9 +63,6 @@ def main() -> None:
     parser.add_argument("--dist", type=Path, default=ROOT / "dist")
     parser.add_argument("--python", default=(ROOT / ".python-version").read_text().strip())
     options = parser.parse_args()
-    core = ROOT / "wheelhouse" / core_requirement()[0]
-    if not core.is_file():
-        parser.error("Stage the verified Core wheel with scripts/prepare_core.py")
     artifacts = verify_layout(options.dist.resolve())
     with tempfile.TemporaryDirectory(prefix="harness-qualification-") as temporary:
         base = Path(temporary).resolve()
@@ -89,8 +86,6 @@ def main() -> None:
                     "--no-project",
                     "--python",
                     options.python,
-                    "--with",
-                    str(core),
                     "--with",
                     str(artifact),
                     "python",

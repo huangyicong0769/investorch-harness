@@ -33,15 +33,13 @@ jobs:
         with:
           version: "0.13.5"
           enable-cache: true
-      - name: Stage verified public Core wheel
-        run: uv run --no-project python scripts/prepare_core.py --pypi
-      - name: Sync locked environment
-        run: uv sync --locked --dev
+      - name: Resolve client dependencies
+        run: uv sync --dev
       - name: Check Python formatting
         run: uv run --locked ruff format --check .
       - name: Lint Python
         run: uv run --locked ruff check .
-      - name: Reproduce pinned built-in Skills
+      - name: Verify packaged client Skills
         run: uv run --locked python scripts/bundle_skills.py --check
       - name: Run end-to-end tests
         run: uv run --locked pytest
@@ -111,8 +109,6 @@ jobs:
         with:
           version: "0.13.5"
           enable-cache: true
-      - name: Stage verified public Core wheel
-        run: uv run --no-project --python '${{ matrix.python }}' python scripts/prepare_core.py --pypi
       - name: Build distributions
         run: uv build --no-sources
       - name: Smoke test wheel and source distribution
