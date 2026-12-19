@@ -27,7 +27,7 @@ In the same activated environment, `investorch-agent` opens the TUI and `investo
 
 ## Select a Core instance
 
-Use `--root DIR` to open the same instance as Core. Set `DIR` to the **absolute path of the instance directory** containing `core.toml`. Its configured Workspace and State directories stay in place. Omitting the option selects `~/.investorch`. Each command selects its own root. A diagnostic check leaves the instance unbound.
+Use `--root DIR` to open the same instance as Core. Set `DIR` to the **absolute path of the instance directory** containing `core.toml`. Its configured Workspace and State directories stay in place. Supply the option once, before the command or after the relevant subcommand. Use the actual directory. Symbolic links are rejected. Omitting the option selects `~/.investorch`. Each command selects its own root. A diagnostic check leaves the instance unbound.
 
 ```bash
 investorch-agent doctor --root "$DIR" --json

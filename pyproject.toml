@@ -44,7 +44,7 @@ Issues = "https://github.com/huangyicong0769/investorch-harness/issues"
 Repository = "https://github.com/huangyicong0769/investorch-harness.git"
 
 [project.scripts]
-investorch-agent = "investorch_harness.__main__:entrypoint"
+investorch-agent = "investorch_harness.cli:entrypoint"
 
 [build-system]
 requires = ["uv_build==0.13.5"]

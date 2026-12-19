@@ -8,9 +8,9 @@ from agents import SQLiteSession
 
 from investorch_harness.application import open_application_host
 from investorch_harness.application.skills import SkillOperations
+from investorch_harness.cli import main
 from investorch_harness.commands import dispatch_command
 from investorch_harness.commands.parser import Command
-from investorch_harness.migration_cli import run_migration_cli
 from investorch_harness.storage.sessions import SessionFormatError, init_session_metadata, list_sessions
 from tests.support.config import make_test_config
 
@@ -45,19 +45,19 @@ async def test_explicit_migration_prepends_once_and_preserves_legacy_rows(tmp_pa
             "INSERT INTO extra_session_metadata (session_id, title, archived_at) VALUES ('archived', 'Original', 'then')"
         )
     original = read_database(config.sessions_db)
-    args = ["sessions", "--root", str(config.root)]
+    args = ["migrate", "sessions", "--root", str(config.root)]
 
     with pytest.raises(SessionFormatError, match="investorch-agent migrate sessions"):
         init_session_metadata(config.sessions_db)
     files = set(config.sessions_db.parent.glob("sessions.db*"))
-    run_migration_cli([*args, "--dry-run"])
+    main([*args, "--dry-run"])
     preview = json.loads(capsys.readouterr().out)
     assert (preview["source_version"], preview["sessions"], preview["migrated_sessions"]) == (0, 2, 0)
     assert preview["backup_path"] is None
     assert set(config.sessions_db.parent.glob("sessions.db*")) == files
     assert read_database(config.sessions_db) == original
 
-    run_migration_cli(args)
+    main(args)
     migrated = json.loads(capsys.readouterr().out)
     assert migrated["migrated_sessions"] == 2
     assert read_database(Path(migrated["backup_path"])) == original
@@ -80,7 +80,7 @@ async def test_explicit_migration_prepends_once_and_preserves_legacy_rows(tmp_pa
 
     with monkeypatch.context() as patch:
         patch.setattr(SkillOperations, "enabled_catalog", unavailable_catalog)
-        run_migration_cli(args)
+        main(args)
     rerun = json.loads(capsys.readouterr().out)
     assert rerun["migrated_sessions"] == 0 and rerun["backup_path"] is None
     assert read_database(config.sessions_db) == (version, identities, messages, metadata)
@@ -113,7 +113,7 @@ def test_migration_preview_rejects_pending_wal(tmp_path, capsys):
         wal = config.sessions_db.with_name("sessions.db-wal")
         assert wal.stat().st_size > 0
         with pytest.raises(SystemExit) as error:
-            run_migration_cli(["sessions", "--root", str(config.root), "--dry-run"])
+            main(["migrate", "sessions", "--root", str(config.root), "--dry-run"])
         assert error.value.code == 1
         assert "pending WAL data" in capsys.readouterr().err
         assert writer.execute("SELECT session_id FROM agent_sessions").fetchall() == [("pending",)]
