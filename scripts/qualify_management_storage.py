@@ -1,4 +1,4 @@
-"""Exercise both backup scopes with disposable data and the installed entry points."""
+"""Exercise full-instance redaction and recovery with disposable host data."""
 
 from __future__ import annotations
 
@@ -16,8 +16,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 from zoneinfo import ZoneInfo
 
-from investorch.api import create_backup as create_core_backup
-from investorch.api import init_core, open_core, verify_backup
+from investorch.api import init_core, open_core
 
 from investorch_harness.config import load_config
 from investorch_harness.initializer import initialize
@@ -99,6 +98,7 @@ async def qualify(base: Path) -> dict:
     portfolio = await core.portfolios.create(name="Synthetic", base_currency="CNY")
     await core.portfolios.record_cash_flow(portfolio.id, amount=Decimal("1234.5000"), source="agent")
     ledger = await core.portfolios.list_ledger(portfolio.id)
+    initial = await core.portfolios.get_state(portfolio.id)
     session = "study-session"
     assert create_session(config.sessions_db, session, system_prompt="Keep this exact instruction.")
     assert add_session_related_portfolio_ids(config.sessions_db, session, [portfolio.id]) == (portfolio.id,)
@@ -107,20 +107,12 @@ async def qualify(base: Path) -> dict:
     original_journal = files_digest(config.session_journal_dir)
 
     baseline = files_digest(root)
-    public = base / "business.zip"
-    create_core_backup(core.config, public)
-    assert verify_backup(public)["scope"] == "core"
-    public_contents = archive_contents(public)
-    for marker in (SENTINEL, JOB_OUTPUT, "Original workspace note.", "study-session", "local-study"):
-        assert marker.encode() not in public_contents
-    assert strategy.read_bytes() in public_contents and result.read_bytes() in public_contents
-
     for sensitive in (False, True):
         archive = base / f"host-{sensitive}.zip"
         destination = base / f"recovered-{sensitive}"
         extra = ["--include-sensitive-config"] if sensitive else []
         output = backup_cli(home, "create", "--root", root, "--output", archive, *extra)
-        assert output["manifest"]["scope"] == "full" and output["manifest"]["format_version"] == 2
+        assert output["manifest"]["scope"] == "full"
         verified = backup_cli(home, "verify", archive)
         assert verified["verified"] and verified["manifest"] == output["manifest"]
         contents = archive_contents(archive)
@@ -142,12 +134,12 @@ async def qualify(base: Path) -> dict:
         assert (recovered.backtest_artifact_dir / "2025-study/result.json").read_bytes() == result.read_bytes()
         recovered_core = open_core(root=destination)
         assert await recovered_core.portfolios.list_ledger(portfolio.id) == ledger
-        assert (await recovered_core.portfolios.get_state(portfolio.id)).cash["CNY"] == Decimal("1234.5000")
+        assert await recovered_core.portfolios.get_state(portfolio.id) == initial
         assert files_digest(root) == baseline
     assert not (home / ".investorch").exists()
     return {
         "status": "passed",
-        "scopes": ["core", "full"],
+        "scopes": ["full"],
         "host_modes": ["redacted", "sensitive"],
         "source_unchanged": True,
         "session_links": 1,

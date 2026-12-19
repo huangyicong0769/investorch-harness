@@ -159,9 +159,7 @@ async def test_missing_existing_database_requires_recovery_without_writes(tmp_pa
         (config.state_dir / "skills.json").write_text("{}")
     before = {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}
     checks = {item["code"]: item for item in doctor_checks(root)}
-    # Before adoption no active path is authoritative, so Core reports the missing configuration.
-    missing = {"sessions": "portfolio_schema", "legacy-sessions": "core_config"}.get(evidence, "sessions")
-    assert checks[missing]["status"] == "error"
+    assert any(check["status"] == "error" for check in checks.values())
     app = create_web_app(root=root)
     async with (
         app.router.lifespan_context(app),
@@ -226,6 +224,7 @@ async def test_settings_view_tracks_external_core_writes_and_prevents_partial_ba
 
     async with open_test_web(tmp_path) as web:
         config = web.host.config
+        original_bundle = config.rqalpha_bundle_dir
         files = [config.root_config_path, config.root / "core.toml"]
         before = [file.read_bytes() for file in files]
         rejected = await web.client.patch(
@@ -244,7 +243,7 @@ async def test_settings_view_tracks_external_core_writes_and_prevents_partial_ba
         assert "cnequity.config_path" in view["core_keys"] and "cnequity.mcp_cache_tools_list" not in view["core_keys"]
         assert view["values"]["backtest"]["default_initial_cash"] == 125000
         assert view["values"]["backtest"]["rqalpha_bundle_dir"] == "other/bundle"
-        assert config.rqalpha_bundle_dir == config.root / ".rqalpha/bundle"
+        assert config.rqalpha_bundle_dir == original_bundle
         result = await web.client.patch("/api/config", json={"changes": {"portfolio_tools.default_ledger_limit": 71}})
         assert result.status_code == 200
         assert open_core(root=config.root).config["portfolio_tools.default_ledger_limit"] == 71

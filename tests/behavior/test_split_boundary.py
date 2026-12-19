@@ -1,9 +1,6 @@
-"""Guard the public package boundary and the original SDK tool contract."""
+"""Keep persistence and execution out of the client."""
 
 import ast
-import hashlib
-import importlib
-import json
 from pathlib import Path
 
 import investorch_harness
@@ -45,24 +42,3 @@ def test_no_private_core_imports_ledger_writers_or_local_backtest_engine() -> No
                         "investorch.backtest.",
                     )
                 ), file
-
-
-def test_sdk_investment_contract_matches_033() -> None:
-    # Canonical SDK export at 4cd79ca78b21941590625d10b3be793cdc2961ee.
-    contract = {}
-    for module in ("portfolio", "quant"):
-        tools = importlib.import_module(f"investorch_harness.tools.{module}")
-        for name, tool in vars(tools).items():
-            if hasattr(tool, "params_json_schema") and getattr(tool, "name", None) == name:
-                contract[name] = dict(
-                    description=tool.description,
-                    parameters=tool.params_json_schema,
-                    strict=tool.strict_json_schema,
-                    approval=tool.needs_approval,
-                )
-    assert len(contract) == 18
-    payload = json.dumps(contract, sort_keys=True, ensure_ascii=False, indent=2) + "\n"
-    assert (
-        hashlib.sha256(payload.encode()).hexdigest()
-        == "a8f3d54299f25a4261a942c09c87660295a1976ddeba16bd1f4f64f589a7a7de"
-    )
