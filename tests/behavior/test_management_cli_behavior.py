@@ -142,7 +142,7 @@ def test_ambiguous_invocations_do_not_start_a_client_or_write(tmp_path, argument
     assert not (tmp_path / "home/.investorch").exists()
 
 
-def test_root_at_either_end_selects_the_same_instance_and_rejects_links(tmp_path):
+def test_root_at_either_end_selects_the_same_instance(tmp_path):
     root = tmp_path / "some copy"
     root.mkdir()
     config = root / "investorch.toml"
@@ -154,9 +154,6 @@ def test_root_at_either_end_selects_the_same_instance_and_rejects_links(tmp_path
         checks = json.loads(result.stdout)["checks"]
         assert any(c["code"] == "config" and c["status"] == "error" for c in checks)
     assert list(root.iterdir()) == [config]
-    link = tmp_path / "alias"
-    link.symlink_to(root, target_is_directory=True)
-    assert run_cli(tmp_path, "--root", str(link), "--update").returncode == 2
     assert not (tmp_path / "home/.investorch").exists()
 
 

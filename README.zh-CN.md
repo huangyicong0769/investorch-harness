@@ -27,7 +27,7 @@ export HOME="$(mktemp -d)"
 
 ## 选择 Core 实例
 
-将 `DIR` 设为包含 `core.toml` 的实例根目录的**绝对路径**，客户端会沿用其中配置的工作区和状态目录。命令开头或相应子命令后可以指定一次 `--root`。请使用真实目录，避免符号链接。省略 `--root DIR` 时使用 `~/.investorch`。单独执行诊断不会绑定客户端。
+将 `DIR` 设为包含 `core.toml` 的实例根目录的**绝对路径**，客户端会沿用其中配置的工作区和状态目录。命令开头或相应子命令后可以指定一次 `--root`。省略 `--root DIR` 时使用 `~/.investorch`。两种方式都支持用符号链接指定实例。单独执行诊断不会绑定客户端。
 
 ```bash
 investorch-agent doctor --root "$DIR" --json

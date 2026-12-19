@@ -14,6 +14,8 @@ Stop every process using the instance, including Web, TUI, plain console, Core w
 | `mcp.toml` | Excluded | Only with `--include-sensitive-config` |
 | Market-data bundle, external source credentials, symlinks, host job outputs, logs, historical migration archives | Keep separately | Keep separately |
 
+When a Workspace, state or backtest directory is a symbolic link, the archive records its resolved relative path in the copy of `core.toml`. The original settings stay intact. Restore creates ordinary directories. Recreate any other links you need separately.
+
 A ZIP is unencrypted. Workspace files, Journal text, embedded images and user-created Skills can contain sensitive data. The redacted option removes known configuration secrets. Inspect all other content before sharing an archive. Store sensitive backups privately and never publish them with software releases.
 
 ## Create and inspect

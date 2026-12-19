@@ -17,11 +17,11 @@ from investorch_harness.config import ConfigError, load_config
 def _instance_root(value: str) -> Path:
     try:
         root = Path(value).expanduser()
-        if not root.is_absolute() or root.is_symlink() or (root.exists() and not root.is_dir()):
+        if not root.is_absolute() or (root.exists() and not root.is_dir()):
             raise ValueError
         return root.resolve()
     except (OSError, RuntimeError, ValueError) as error:
-        raise argparse.ArgumentTypeError("Supply an absolute instance directory without a symbolic link") from error
+        raise argparse.ArgumentTypeError("Supply an absolute instance directory") from error
 
 
 def _web_port(value: str) -> int:
