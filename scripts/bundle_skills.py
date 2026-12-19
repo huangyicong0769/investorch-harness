@@ -1,4 +1,4 @@
-"""Rebuild the host's three investment Skills from a reviewed, pinned archive."""
+"""Check bundled Skills or import selected workflows from a reviewed archive."""
 
 from __future__ import annotations
 
@@ -18,7 +18,6 @@ from investorch_harness.skills.validation import MAX_FILE_BYTES, MAX_FILES, MAX_
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLED = ROOT / "src/investorch_harness/resources/skills"
 MAPPINGS = ROOT / "scripts/skill-overrides"
-ARCHIVE = ROOT / "vendor/investorch-skills-0.1.0.zip"
 LOCK = ROOT / "vendor/skills.lock.json"
 IMPORTED = ("investorch-portfolio", "qmt-strategy", "rqalpha-strategy")
 LOCAL = ("investorch-configuration", "skill-creator", "skill-installer")
@@ -30,7 +29,7 @@ def digest(data: bytes) -> str:
 
 
 def read_archive(path: Path, expected: str) -> tuple[dict, dict[str, bytes]]:
-    """Check the archive and each declared member before writing a single file."""
+    """Check archive safety and verify only the host-selected files before writing."""
     if digest(path.read_bytes()) != expected:
         raise ValueError("Skill archive differs from the reviewed digest")
     files: dict[str, bytes] = {}
@@ -56,24 +55,19 @@ def read_archive(path: Path, expected: str) -> tuple[dict, dict[str, bytes]]:
             files[name] = package.read(info)
     manifest = json.loads(files.pop("manifest.json"))
     if (
-        manifest["format_version"] != 1
-        or manifest["version"] != "0.1.0"
-        or manifest["core"] != ">=0.4.0,<0.5"
-        or manifest["cli_schema_version"] != 1
-        or set(manifest["skills"]) != {*IMPORTED, "investorch"}
+        manifest.get("format_version") != 1
+        or not SEMVER.fullmatch(manifest.get("version", ""))
+        or not set(IMPORTED).issubset(manifest.get("skills", {}))
     ):
         raise ValueError("Unsupported investment Skill collection")
-    declared = dict(manifest["resources"])
-    for name, entry in manifest["skills"].items():
-        if entry["path"] != f"skills/{name}" or not SEMVER.fullmatch(entry["version"]):
+    for name in IMPORTED:
+        entry = manifest["skills"][name]
+        prefix = f"skills/{name}/"
+        if entry["path"] != prefix[:-1] or not SEMVER.fullmatch(entry["version"]):
             raise ValueError(f"Invalid manifest entry for {name}")
-        for relative, checksum in entry["files"].items():
-            identity = f"skills/{name}/{relative}"
-            if identity in declared:
-                raise ValueError(f"Duplicate manifest entry for {identity}")
-            declared[identity] = checksum
-    if declared != {name: digest(raw) for name, raw in files.items()}:
-        raise ValueError("Archive contents do not match the Skill manifest")
+        actual = {path.removeprefix(prefix): digest(raw) for path, raw in files.items() if path.startswith(prefix)}
+        if "SKILL.md" not in actual or actual != entry["files"]:
+            raise ValueError(f"Archive contents do not match the Skill manifest for {name}")
     return manifest, files
 
 
@@ -101,8 +95,8 @@ def inventory(directory: Path) -> dict:
     }
 
 
-def stage(target: Path, expected: str) -> dict:
-    manifest, files = read_archive(ARCHIVE, expected)
+def stage(target: Path, archive: Path, expected: str) -> dict:
+    manifest, files = read_archive(archive, expected)
     outputs = {name: inventory(BUNDLED / name) for name in LOCAL}
     for name in IMPORTED:
         entry = manifest["skills"][name]
@@ -119,42 +113,52 @@ def stage(target: Path, expected: str) -> dict:
             destination.write_bytes(content)
         outputs[name] = inventory(target / name)
     return {
-        "source": ARCHIVE.name,
+        "source": archive.name,
         "sha256": expected,
         "version": manifest["version"],
-        "core": manifest["core"],
         "skills": outputs,
     }
 
 
+def check_builtins(lock: dict) -> None:
+    names = {*LOCAL, *IMPORTED}
+    if set(lock["skills"]) != names or {p.name for p in BUNDLED.iterdir()} != names:
+        raise ValueError("Unexpected bundled Skill inventory")
+    for name in names:
+        if inventory(BUNDLED / name) != lock["skills"][name]:
+            raise ValueError(f"Unexpected changes to bundled Skill {name}")
+    for name in IMPORTED:
+        if (BUNDLED / name / OPERATIONS).read_bytes() != (MAPPINGS / f"{name}.md").read_bytes():
+            raise ValueError(f"Stale host operation mapping for {name}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive", type=Path, help="Reviewed source archive to reproduce or import")
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument(
-        "--check", action="store_true", help="Regenerate in a temporary directory and check the packaged files"
-    )
-    mode.add_argument(
-        "--refresh", metavar="SHA256", help="Refresh the source tree from a reviewed archive with this digest"
-    )
+    mode.add_argument("--check", action="store_true", help="Verify the bundled files and host operation mappings")
+    mode.add_argument("--refresh", metavar="SHA256", help="Import a reviewed archive with this digest")
     args = parser.parse_args()
-    expected = args.refresh or json.loads(LOCK.read_text())["sha256"]
-    with tempfile.TemporaryDirectory() as scratch:
-        target = Path(scratch)
-        result = stage(target, expected)
-        text = json.dumps(result, sort_keys=True, indent=2) + "\n"
-        if args.refresh:
-            for name in IMPORTED:
-                existing = BUNDLED / name
-                if existing.exists():
-                    shutil.rmtree(existing)
-                shutil.copytree(target / name, existing)
-            LOCK.write_text(text)
-        if text != LOCK.read_text() or set(p.name for p in BUNDLED.iterdir()) != set(result["skills"]):
-            raise SystemExit("Unexpected bundled Skill inventory or stale lock file")
-        for name, record in result["skills"].items():
-            if inventory(BUNDLED / name) != record:
-                raise SystemExit(f"Unexpected changes to generated Skill {name}")
-    print(f"Verified {ARCHIVE.name} ({expected}) and six built-ins.")
+    if args.refresh is not None and args.archive is None:
+        parser.error("--refresh requires --archive")
+    lock = json.loads(LOCK.read_text())
+    if args.archive is not None:
+        expected = args.refresh if args.refresh is not None else lock["sha256"]
+        with tempfile.TemporaryDirectory() as scratch:
+            target = Path(scratch)
+            result = stage(target, args.archive, expected)
+            if args.refresh is not None:
+                for name in IMPORTED:
+                    existing = BUNDLED / name
+                    if existing.exists():
+                        shutil.rmtree(existing)
+                    shutil.copytree(target / name, existing)
+                LOCK.write_text(json.dumps(result, sort_keys=True, indent=2) + "\n")
+                lock = result
+            elif result != lock:
+                raise ValueError("Rebuilt Skills differ from the lock file")
+    check_builtins(lock)
+    print(f"Verified {len(lock['skills'])} built-ins.")
 
 
 if __name__ == "__main__":

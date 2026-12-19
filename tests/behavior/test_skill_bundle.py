@@ -1,54 +1,79 @@
-"""Reproduce the bundled Skills and exercise the pinned, offline QMT example."""
+"""Check the host adapter with small, independently generated input archives."""
 
 import json
 import stat
-import subprocess
-import sys
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
 import pytest
 
 from scripts.bundle_skills import (
-    ARCHIVE,
-    BUNDLED,
     IMPORTED,
-    LOCK,
+    MAPPINGS,
     OPERATIONS,
     digest,
-    inventory,
     promote_version,
     read_archive,
     stage,
 )
 
 
-def test_rebuild_changes_only_version_and_operations(tmp_path: Path) -> None:
-    lock = json.loads(LOCK.read_text())
-    manifest, files = read_archive(ARCHIVE, lock["sha256"])
-    assert stage(tmp_path, lock["sha256"]) == lock
-    assert not (BUNDLED / "investorch").exists()
+def sample_archive(path: Path, *, corrupt: bool = False, omitted: str | None = None) -> str:
+    manifest = {"format_version": 1, "version": "8.2.1", "skills": {"unrelated": {}}}
+    with ZipFile(path, "w") as archive:
+        archive.writestr("unrelated-resource.txt", b"not for this host")
+        for name in IMPORTED:
+            if name == omitted:
+                continue
+            version = "3.7.9"
+            files = {
+                "SKILL.md": (
+                    f"---\nname: {name}\ndescription: Small workflow\nmetadata:\n"
+                    f'  version: "{version}"\n---\nExample body\n'
+                ).encode(),
+                OPERATIONS: b"Generic operations",
+                "references/sample.md": b"Keep this file",
+            }
+            manifest["skills"][name] = {
+                "path": f"skills/{name}",
+                "version": version,
+                "files": {relative: digest(raw) for relative, raw in files.items()},
+            }
+            if corrupt:
+                files["references/sample.md"] = b"Changed"
+            for relative, raw in files.items():
+                archive.writestr(f"skills/{name}/{relative}", raw)
+        archive.writestr("manifest.json", json.dumps(manifest))
+    return digest(path.read_bytes())
+
+
+def test_host_import_selects_workflows_and_adapts_operations(tmp_path: Path) -> None:
+    archive = tmp_path / "collection.zip"
+    target = tmp_path / "output"
+    expected = sample_archive(archive)
+    record = stage(target, archive, expected)
+    assert record["sha256"] == expected
+    assert record["version"] == "8.2.1"
+    assert {p.name for p in target.iterdir()} == set(IMPORTED)
     for name in IMPORTED:
-        directory = BUNDLED / name
-        assert inventory(directory) == lock["skills"][name]
-        for relative in manifest["skills"][name]["files"]:
-            source = files[f"skills/{name}/{relative}"]
-            actual = (directory / relative).read_bytes()
-            if relative == OPERATIONS:
-                assert (
-                    source != actual and b"investorch portfolio" not in actual and b"investorch backtest" not in actual
-                )
-            elif relative == "SKILL.md":
-                assert actual.split(b"\n---\n", 1)[1] == source.split(b"\n---\n", 1)[1]
-            else:
-                assert actual == source
+        assert record["skills"][name]["version"] == "3.7.9"
+        assert (target / name / OPERATIONS).read_bytes() == (MAPPINGS / f"{name}.md").read_bytes()
+        assert (target / name / "references/sample.md").read_bytes() == b"Keep this file"
+        assert (target / name / "SKILL.md").read_text().endswith('\nversion: "3.7.9"\n---\nExample body\n')
 
 
-def test_pinned_archive_and_declared_version_are_mandatory() -> None:
+def test_import_rejects_undeclared_or_corrupt_input(tmp_path: Path) -> None:
+    archive = tmp_path / "collection.zip"
+    expected = sample_archive(archive, corrupt=True)
     with pytest.raises(ValueError, match="digest"):
-        read_archive(ARCHIVE, "0" * 64)
+        read_archive(archive, "0" * 64)
+    with pytest.raises(ValueError, match="manifest"):
+        read_archive(archive, expected)
+    expected = sample_archive(archive, omitted=IMPORTED[0])
+    with pytest.raises(ValueError, match="Unsupported"):
+        read_archive(archive, expected)
     with pytest.raises(ValueError, match="frontmatter"):
-        promote_version(b'---\nname: sample\nmetadata:\n  version: "0.1.0"\n---\nBody\n', "sample", "0.1.1")
+        promote_version(b'---\nname: sample\nmetadata:\n  version: "1.2.3"\n---\nBody\n', "sample", "1.2.4")
 
 
 @pytest.mark.parametrize("name", ["../outside", "/absolute", "a/../../escape", "C:/unsafe", "link"])
@@ -61,16 +86,3 @@ def test_archive_rejects_unsafe_members_before_extraction(tmp_path: Path, name: 
         output.writestr(entry, b"outside")
     with pytest.raises(ValueError, match="Unsafe"):
         read_archive(archive, digest(archive.read_bytes()))
-
-
-def test_bundled_observation_example_uses_mock_callbacks(tmp_path: Path) -> None:
-    check = BUNDLED / "qmt-strategy/scripts/check_observation.py"
-    result = subprocess.run(
-        [sys.executable, "-I", str(check)], cwd=tmp_path, text=True, capture_output=True, timeout=30, check=True
-    )
-    assert json.loads(result.stdout) == {
-        "syntax": "pass",
-        "pure_math_cases": 8,
-        "simulated_callbacks": 5,
-        "qmt_runtime": "not_executed",
-    }
