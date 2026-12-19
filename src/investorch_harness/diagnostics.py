@@ -166,7 +166,7 @@ def doctor_checks(root: Path | None = None, upgrade: bool = False) -> list[dict[
 
 def _storage_checks(config: AppConfig, add: Any) -> None:
     directory = config.session_journal_dir
-    if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+    if (directory.exists() or directory.is_symlink()) and not directory.is_dir():
         add("journal", "error", "Invalid Session journal directory", remediation="Restore a verified full backup.")
     elif not directory.exists():
         add(
@@ -196,6 +196,7 @@ def _storage_checks(config: AppConfig, add: Any) -> None:
                 remediation="Run investorch-agent web to complete Setup.",
             )
             return
+        path = path.resolve()
         with path.open("rb") as stream:
             header = stream.read(20)
         if header[18:20] == b"\x02\x02" or any(Path(str(path) + suffix).exists() for suffix in ("-wal", "-journal")):
@@ -207,7 +208,7 @@ def _storage_checks(config: AppConfig, add: Any) -> None:
                 "Stop writers before inspecting a backup of this database.",
             )
             return
-        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as connection:
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1)) as connection:
             if connection.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
                 raise sqlite3.DatabaseError("Integrity check failed")
             require_session_format(connection)

@@ -36,10 +36,10 @@ def previous_host(config: AppConfig) -> bool:
 def check_host_state(config: AppConfig) -> None:
     """Reject a partial or damaged installation before creating any host files."""
     marker = config.state_dir / "harness.json"
-    for path in (marker, config.sessions_db, config.session_journal_dir, config.state_dir / "skills.json"):
-        if path.is_symlink():
-            raise ConfigError(f"Refusing a symbolic link for {path.name}. Restore the original host state.")
-    if marker.exists() and (not marker.is_file() or marker.read_bytes() != MARKER.encode()):
+    for path in (config.sessions_db, config.session_journal_dir, config.state_dir / "skills.json"):
+        if path.is_symlink() and not path.exists():
+            raise ConfigError(f"Missing target for {path.name}. Restore the original host state.")
+    if marker.is_symlink() or (marker.exists() and (not marker.is_file() or marker.read_bytes() != MARKER.encode())):
         raise ConfigError("Unrecognized harness.json. Verify the installation and restore a matching backup.")
     if config.sessions_db.exists():
         if not config.sessions_db.is_file() or config.sessions_db.stat().st_size < 100:
