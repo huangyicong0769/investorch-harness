@@ -117,10 +117,10 @@ async def test_corrupt_database_enters_recovery_without_initializing_other_state
     from investorch_harness.storage import init_session_metadata
 
     root = tmp_path / "root"
-    (root / "state").mkdir(parents=True)
-    database = root / "state" / "portfolio.db"
-    database.write_bytes(b"not a sqlite database")
-    init_session_metadata(root / "state" / "sessions.db")
+    config = load_config(root=root)
+    config.state_dir.mkdir(parents=True)
+    config.portfolio_db.write_bytes(b"not a sqlite database")
+    init_session_metadata(config.sessions_db)
     before = {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}
     app = create_web_app(load_config(root=root))
     async with (

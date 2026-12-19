@@ -77,14 +77,17 @@ def test_plain_incomplete_existing_configuration_points_to_web_setup(tmp_path):
     assert "investorch-agent web" in result.stdout
 
 
-def test_command_reports_both_versions_without_binding_a_root(tmp_path):
-    from importlib.metadata import version
+def test_command_reports_both_versions_without_binding_a_root(tmp_path, monkeypatch, capsys):
+    from investorch_harness import cli
 
-    result = run_cli(tmp_path, "--version")
-    assert result.returncode == 0
-    assert f"investorch-harness {version('investorch-harness')}" in result.stdout
-    assert f"investorch {version('investorch')}" in result.stdout
-    assert not (tmp_path / "home/.investorch").exists()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    versions = {"investorch-harness": "7.8.9", "investorch": "5.6.7+custom"}
+    monkeypatch.setattr(cli, "version", versions.__getitem__)
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(["--version"])
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out.strip() == "investorch-harness 7.8.9 (investorch 5.6.7+custom)"
+    assert not (tmp_path / ".investorch").exists()
 
 
 @pytest.mark.parametrize("client", [(), ("--plain",)])

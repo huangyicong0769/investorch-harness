@@ -44,7 +44,7 @@ def test_update_installs_and_repairs_only_builtins_without_model_credentials(tmp
     assert "Restart InvestOrch" in first.stdout
     assert "unchanged=6" in first.stdout
     assert {p: p.read_bytes() for p in files} == before
-    skill = tmp_path / ".investorch/workspace/skills/skill-creator/SKILL.md"
+    skill = skill / "SKILL.md"
     original = skill.read_text(encoding="utf-8")
     skill.write_text("modified built-in", encoding="utf-8")
 
@@ -72,7 +72,7 @@ def test_update_does_not_rewrite_existing_configuration_or_database(tmp_path: Pa
     initialize(load_config(root))
     config = root / "investorch.toml"
     config.write_text('[secrets]\nDEEPSEEK_API_KEY = "unused-secret"\n')
-    database = root / "state/portfolio.db"
+    database = load_config(root).portfolio_db
     database.write_bytes(b"preserve incompatible database")
     result = subprocess.run(
         [sys.executable, "-m", "investorch_harness", "--update"],
