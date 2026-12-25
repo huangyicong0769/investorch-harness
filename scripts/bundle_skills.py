@@ -22,6 +22,7 @@ LOCK = ROOT / "vendor/skills.lock.json"
 IMPORTED = ("investorch-portfolio", "qmt-strategy", "rqalpha-strategy")
 LOCAL = ("investorch-configuration", "skill-creator", "skill-installer")
 OPERATIONS = "references/operations.md"
+BUNDLE_GUIDE = "references/bundle.md"
 
 
 def digest(data: bytes) -> str:
@@ -87,6 +88,25 @@ def promote_version(content: bytes, name: str, version: str) -> bytes:
     return "".join(lines).encode()
 
 
+def research_guide(content: bytes) -> bytes:
+    """Keep data provisioning outside the Harness tool workflow."""
+    lines = content.decode("utf-8").splitlines(keepends=True)
+    descriptions = [i for i, line in enumerate(lines) if line.startswith("description: ")]
+    if len(descriptions) != 1:
+        raise ValueError("Review changed RQAlpha description before import")
+    lines[descriptions[0]] = (
+        "description: Write, run or review daily RQAlpha strategies using InvestOrch Harness. "
+        "Use for signal timing, momentum studies, coverage, fees, fills and result verification.\n"
+    )
+    links = [i for i, line in enumerate(lines) if f"({BUNDLE_GUIDE})" in line]
+    if len(links) != 1:
+        raise ValueError("Review changed RQAlpha data provisioning instructions before import")
+    lines[links[0]] = (
+        "Report missing coverage through the available tools. Leave market data provisioning to the operator.\n"
+    )
+    return "".join(lines).replace("or `backtest show`", "with `explore`").encode()
+
+
 def inventory(directory: Path) -> dict:
     validated = validate_skill(directory, source_type="builtin")
     return {
@@ -102,10 +122,15 @@ def stage(target: Path, archive: Path, expected: str) -> dict:
         entry = manifest["skills"][name]
         if OPERATIONS not in entry["files"]:
             raise ValueError(f"Missing operation mapping for {name}")
+        research = name == "rqalpha-strategy" and BUNDLE_GUIDE in entry["files"]
         for relative in entry["files"]:
+            if research and relative == BUNDLE_GUIDE:
+                continue
             content = files[f"skills/{name}/{relative}"]
             if relative == "SKILL.md":
                 content = promote_version(content, name, entry["version"])
+                if research:
+                    content = research_guide(content)
             elif relative == OPERATIONS:
                 content = (MAPPINGS / f"{name}.md").read_bytes()
             destination = target / name / relative

@@ -1,6 +1,6 @@
 # Daily RQAlpha runtime
 
-This reference covers the InvestOrch 0.4.x daily stock workflow with RQAlpha 6.4.2. Verify `engine_version` on the actual run. For invocation and returned files, see [operations](operations.md). The supported controls, market data, timing rules, position management, examples and result checks follow.
+This reference covers the InvestOrch Core `>=0.4.1,<0.5` daily stock workflow with RQAlpha 6.4.2. Verify `engine_version` on the actual run. For invocation and returned files, see [operations](operations.md). The supported controls, market data, timing rules, position management, examples and result checks follow.
 
 ## Simulation controls
 
@@ -22,9 +22,17 @@ Each of the 15 controls below can be overridden for a single simulation. Omitted
 | `slippage_model` | Adjust the matching reference by a proportional price change. | `"PriceRatioSlippage"` |
 | `slippage` | Multiply buys by `1+r` and sells by `1−r`, clamped to available price limits. | Finite number 0 ≤ r < 1 |
 | `stock_min_commission` | Set a minimum per order in account currency. | Finite number ≥ 0 |
-| `stock_commission_multiplier` | Multiply the base stock commission rate of 0.0008. A zero multiplier leaves any minimum in place. | Finite number ≥ 0 |
+| `stock_commission_multiplier` | Multiply the base stock commission rate of 0.0008. For zero commission also set the minimum to zero. | Finite number ≥ 0 |
 | `tax_multiplier` | Multiply sell-side stamp tax. Capital-gain and dividend taxes remain separate. | Finite number ≥ 0 |
 | `pit_tax` | True uses historical stamp-tax rates. False uses the fixed engine rate. | Boolean |
+
+## Engine checks
+
+Before running, inspect the applicable RQAlpha configuration in the user's home and working directory, including `config.yml`, `mod_config.yml`, strategy configuration and enabled extensions. Record the relevant settings and module versions. Keep credentials private. Use the same environment and working directory for comparable runs.
+
+Compare the Core request in `runtime` with `engine_runtime` saved at `POST_SYSTEM_INIT`. Check dates, loaded `modules` and selected `config` values. The initialized name for `current_bar` is `CURRENT_BAR_CLOSE`. Read the registered stock model in `stock_cost` and ETF profiles in `etf_cost`. If an observation or model is null, state which costs remain unverified. Check warnings, fills and actual charges for later changes or overrides.
+
+For example, the deprecated `cn_stock_min_commission` can set `stock_cost.min_commission` to 17 while the request and standard configuration field both show 5. Explain the difference before comparing results. If it changes the intended experiment, correct the environment within the user's authorization and rerun affected cases when authorized. For zero commission with the default ETF profile, use both `stock_commission_multiplier=0` and `stock_min_commission=0`. RQAlpha can reject a zero rate with a positive minimum. Retain its error message, run ID and logs.
 
 ## Market data and identifiers
 
@@ -174,7 +182,7 @@ def handle_bar(context, bar_dict):
 
 ## Verification and comparison
 
-Before expanding the study, check the request, source snapshot, SHA-256, effective runtime, date range, capital, benchmark and data source. Compare actual quantities, weights, cash, turnover and attempted exits with independently computed targets. Inspect residual holdings after membership changes. A blocked exit followed by a scheduled retry differs from a forgotten holding. Investigate material unexplained deviations in a bounded diagnostic run. If logic changes, repeat all affected cases. Matching NAV paths alone cannot establish whether two strategies executed identical logic.
+Before expanding the study, check the request, source snapshot, SHA-256, requested settings, initialized engine, date range, capital, benchmark and data source. Compare actual quantities, weights, cash, turnover and attempted exits with independently computed targets. Inspect residual holdings after membership changes. A blocked exit followed by a scheduled retry differs from a forgotten holding. During review, flag unexplained deviations. If more simulations are authorized, investigate in a bounded diagnostic run. If logic changes, repeat all affected cases. Matching NAV paths alone cannot establish whether two strategies executed identical logic.
 
 An engine failure after allocation generally retains `request.json`, `strategy.py`, `execution.log` and `diagnostics.json`. Preserve paths and safe diagnostics. A failed simulation cannot support a performance claim. Treat logs as potentially sensitive even where redaction is available.
 
