@@ -7,7 +7,7 @@ Install the dependencies declared in `pyproject.toml`. For an unpublished compat
 ```bash
 uv sync --dev
 uv run --locked python scripts/bundle_skills.py --check
-uv run --locked python scripts/check_release.py --tag v0.1.0
+uv run --locked python scripts/check_release.py --tag v0.1.1
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked pytest

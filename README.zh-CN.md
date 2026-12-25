@@ -2,7 +2,9 @@
 
 [English](README.md)
 
-InvestOrch Harness 0.1.0 是 InvestOrch Core 0.4.x 的实验性客户端，保留 Web、Textual TUI、普通控制台、Agent 运行时、Session 历史、审批和六个内置 Skill。Core 管理组合账本、业务配置和回测产物，两个包共用同一份本地实例。
+InvestOrch Harness 0.1.1 是 InvestOrch Core `>=0.4.1,<0.5` 的实验性客户端，保留 Web、Textual TUI、普通控制台、Agent 运行时、Session 历史、审批和六个内置 Skill。Core 管理组合账本、业务配置和回测产物，两个包共用同一份本地实例。
+
+已绑定的客户端请先检查本地改动，再执行 `investorch-agent --update` 刷新内置 Skill 并重启。参见 [0.1.1 变更说明](docs/releases/0.1.1.zh-CN.md)。
 
 **从 0.3.3 升级时，请先停止所有写入，在私有副本完成[升级演练](docs/Upgrade.zh-CN.md)。** 旧实例需要显式接管。原 `investorch` 命令现在显示 Core 帮助，客户端改用 `investorch-agent`。
 
@@ -16,7 +18,7 @@ InvestOrch Harness 0.1.0 是 InvestOrch Core 0.4.x 的实验性客户端，保�
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python \
   ./investorch-*.whl \
-  ./investorch_harness-0.1.0-py3-none-any.whl
+  ./investorch_harness-0.1.1-py3-none-any.whl
 export HOME="$(mktemp -d)"
 .venv/bin/investorch-agent web --port 1334
 ```
@@ -41,8 +43,8 @@ investorch-agent web --root "$DIR" --port 1334
 待 Core 和 Harness 发布后，各自安装为独立工具。单独安装 Harness 时，其私有环境中的 Core 命令不会自动出现在当前 Shell 的搜索路径。
 
 ```bash
-uv tool install --python 3.12 'investorch>=0.4.0,<0.5'
-uv tool install --python 3.12 ./investorch_harness-0.1.0-py3-none-any.whl
+uv tool install --python 3.12 'investorch>=0.4.1,<0.5'
+uv tool install --python 3.12 ./investorch_harness-0.1.1-py3-none-any.whl
 investorch-agent web
 ```
 

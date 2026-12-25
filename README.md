@@ -2,7 +2,9 @@
 
 [简体中文](README.zh-CN.md)
 
-InvestOrch Harness 0.1.0 is the experimental Web, Textual and plain-console client for InvestOrch Core 0.4.x. It keeps the original Agent runtime, Session history, approvals and six managed Skills. Core owns the Portfolio Ledger, business settings and backtest artifacts. Both packages use the same local instance.
+InvestOrch Harness 0.1.1 is the experimental Web, Textual and plain-console client for InvestOrch Core `>=0.4.1,<0.5`. It keeps the original Agent runtime, Session history, approvals and six managed Skills. Core owns the Portfolio Ledger, business settings and backtest artifacts. Both packages use the same local instance.
+
+On an existing bound host, review local edits, run `investorch-agent --update` to refresh managed Skills and restart. See [0.1.1 changes](docs/releases/0.1.1.md).
 
 **Upgrading from the combined 0.3.3 package?** Stop all writers and follow the [upgrade rehearsal](docs/Upgrade.md) on a private copy first. Starting the new client on an unadopted instance displays recovery guidance. The old `investorch` command now opens Core help. Start this client with `investorch-agent`.
 
@@ -16,7 +18,7 @@ In an empty directory, place both reviewed wheels and verify their SHA-256 diges
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python \
   ./investorch-*.whl \
-  ./investorch_harness-0.1.0-py3-none-any.whl
+  ./investorch_harness-0.1.1-py3-none-any.whl
 export HOME="$(mktemp -d)"
 .venv/bin/investorch-agent web --port 1334
 ```
@@ -41,8 +43,8 @@ After stopping Web, use `investorch-agent --root "$DIR"` for TUI or `investorch-
 After Core and Harness are released, install Core and the reviewed Harness wheel as separate tools. A private dependency in a tool environment does not put its command on your shell path.
 
 ```bash
-uv tool install --python 3.12 'investorch>=0.4.0,<0.5'
-uv tool install --python 3.12 ./investorch_harness-0.1.0-py3-none-any.whl
+uv tool install --python 3.12 'investorch>=0.4.1,<0.5'
+uv tool install --python 3.12 ./investorch_harness-0.1.1-py3-none-any.whl
 investorch-agent web
 ```
 
