@@ -45,6 +45,16 @@ def test_agent_exposes_read_only_inspection_and_approval_gated_writes(tmp_path, 
     assert ("inspect_rqalpha_data" in tools) is not overlay
     if not overlay:
         assert tools["inspect_rqalpha_data"].needs_approval is False
+    transfer = tools["transfer_portfolio_position"].params_json_schema
+    assert transfer["additionalProperties"] is False
+    assert set(transfer["properties"]) == {
+        "source_portfolio_id",
+        "destination_portfolio_id",
+        "code",
+        "market",
+        "quantity",
+        "effective_at",
+    }
     correction = tools["correct_portfolio_entry"]
     schema = correction.params_json_schema
     assert schema["additionalProperties"] is False
@@ -147,7 +157,13 @@ async def test_inspection_and_backtest_respect_approval_and_forward_the_result(t
     }
     inspection = {"symbols": [{"order_book_id": symbols[0], "exists": True}]}
     artifacts = {"run_id": "example", "result_dir": "research/example"}
-    receipt = {"run_id": "example", "summary": {"cash": 123.45}, "artifacts": artifacts}
+    receipt = {
+        "run_id": "example",
+        "runtime": {"stock_min_commission": 5},
+        "engine_runtime": {"stock_cost": {"min_commission": 17}},
+        "summary": {"cash": 123.45},
+        "artifacts": artifacts,
+    }
     calls = []
     results = []
 
@@ -211,3 +227,62 @@ async def test_inspection_and_backtest_respect_approval_and_forward_the_result(t
     elif outcome == "failed":
         assert "Unavailable data for <redacted>" in results[1]
         assert json.loads(results[1].split("Backtest artifacts: ")[1]) == artifacts
+
+
+async def test_approved_position_transfer_uses_the_core_basis_and_preserves_its_snapshot(tmp_path, monkeypatch):
+    from decimal import Decimal
+
+    from investorch.api import InstrumentId, OpeningPosition
+
+    config = make_test_config(tmp_path, {"compaction": {"auto_enabled": False}})
+    ops = PortfolioOperations(config=config)
+    source = await ops.create(name="Source", base_currency="CNY")
+    target = await ops.create(name="Target", base_currency="CNY")
+    stock = InstrumentId("600000", "SH")
+    opening = await ops.initialize(
+        source.id,
+        positions=[OpeningPosition(stock, Decimal(600), Decimal(6002))],
+        source="fixture",
+    )
+    arguments = {
+        "source_portfolio_id": source.id,
+        "destination_portfolio_id": target.id,
+        "code": stock.code,
+        "market": stock.market,
+        "quantity": "300",
+        "effective_at": None,
+    }
+    model = ScriptedModel(
+        (
+            (function_call("transfer_portfolio_position", arguments, call_id="move"),),
+            (assistant_message("Recorded."),),
+        )
+    )
+    install_host_models(
+        monkeypatch, lambda _config, role: (model if role == "main" else ScriptedModel(), ModelSettings())
+    )
+    approvals = []
+
+    async def approve(request, _reason):
+        approvals.append(request.tool_name)
+        return True
+
+    async with open_application_host(
+        config,
+        manual_approval_handler=approve,
+        create_initial_session=False,
+        enable_activity=False,
+    ) as host:
+        session = await host.sessions.create()
+        await host.sessions.set_title(session, "Paired transfer")
+        await host.runtime.start_run(session, "Transfer 300 shares now.", run_options()).task
+        model.assert_complete()
+        assert approvals == ["transfer_portfolio_position"]
+        assert await host.sessions.get_related_portfolio_ids(session) == (source.id, target.id)
+    _, debit = await ops.list_ledger(source.id)
+    (credit,) = await ops.list_ledger(target.id)
+    assert debit.operation_id == credit.operation_id and debit.source == credit.source == "agent"
+    assert debit.payload.transferred_cost == credit.payload.transferred_cost == 3001
+    assert credit.payload.snapshot.components() == {opening.entries[0].entry_id: (300, 3001)}
+    for portfolio in (source, target):
+        assert (await ops.get_state(portfolio.id)).holdings[stock].total_cost == 3001

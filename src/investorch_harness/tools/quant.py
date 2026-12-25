@@ -57,7 +57,7 @@ def run_backtest(
         parameters: Single-run simulation and cost overrides. Omitted or null fields inherit application defaults; false and 0 override them. Use these for experiments, and update configuration only when the user asks to change defaults.
 
     Returns:
-        Engine metadata, effective runtime parameters, summary and Workspace-relative artifacts. diagnostics contains execution status, warning_count, error_count and a native warning/error preview bounded by backtest.max_log_preview_chars; preview_truncated signals more content in artifacts.execution_log. Execution completion alone does not establish strategy correctness. Inspect the log by date or instrument when holdings or fills differ from targets.
+        Engine metadata, requested parameters in runtime, initialized settings and fee models in engine_runtime, summary and Workspace-relative artifacts. Check the RQAlpha environment, warnings and actual fills for overrides. diagnostics contains execution status, warning_count, error_count and a native warning/error preview bounded by backtest.max_log_preview_chars; preview_truncated signals more content in artifacts.execution_log. Execution completion alone does not establish strategy correctness. Inspect the log by date or instrument when holdings or fills differ from targets.
     """
     return BacktestOperations(config=context.context.config).run(
         strategy_path=strategy_path,

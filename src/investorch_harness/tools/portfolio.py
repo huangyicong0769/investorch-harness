@@ -435,10 +435,9 @@ async def transfer_portfolio_position(
     code: str,
     market: str,
     quantity: str,
-    transferred_cost: str | None,
     effective_at: str | None = None,
 ) -> dict[str, Any]:
-    """Atomically transfer a position without inferring cost; returns paired entries and both states.
+    """Move a quantity between Portfolios. Core derives the proportional cost at the effective time.
 
     Args:
         source_portfolio_id: Durable identifier of the Portfolio giving the position.
@@ -446,7 +445,6 @@ async def transfer_portfolio_position(
         code: Instrument code.
         market: Instrument market identifier.
         quantity: Positive transferred quantity as an exact decimal string.
-        transferred_cost: Non-negative transferred total cost as an exact decimal string, or null if unknown.
         effective_at: Optional timezone-aware ISO-8601 economic timestamp; null is only for a current transfer.
 
     Returns:
@@ -459,7 +457,6 @@ async def transfer_portfolio_position(
         code=code,
         market=market,
         quantity=quantity,
-        transferred_cost=transferred_cost,
         effective_at=effective_at,
         source="agent",
     )
