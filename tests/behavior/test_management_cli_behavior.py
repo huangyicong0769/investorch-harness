@@ -56,6 +56,7 @@ def test_backup_cli_creates_and_verifies_without_touching_default_home(tmp_path)
     client.settings.snapshot()
     blocked = run_cli(tmp_path, "backup", "create", "--root", str(root), "--output", str(output))
     assert blocked.returncode != 0 and "Traceback" not in blocked.stderr
+    assert "Backup failed: Instance in use" in blocked.stderr and "stop the service" in blocked.stderr
     assert not output.exists() and client.service.status()["state"] == "running"
     client.service.stop()
     created = run_cli(tmp_path, "backup", "create", "--root", str(root), "--output", str(output))
