@@ -18,7 +18,7 @@ from scripts.bundle_skills import (
 )
 
 
-def sample_archive(path: Path, *, corrupt: bool = False, omitted: str | None = None) -> str:
+def sample_archive(path: Path, *, corrupt: bool = False, omitted: str | None = None, maintenance: bool = False) -> str:
     manifest = {"format_version": 1, "version": "8.2.1", "skills": {"unrelated": {}}}
     with ZipFile(path, "w") as archive:
         archive.writestr("unrelated-resource.txt", b"not for this host")
@@ -34,6 +34,11 @@ def sample_archive(path: Path, *, corrupt: bool = False, omitted: str | None = N
                 OPERATIONS: b"Generic operations",
                 "references/sample.md": b"Keep this file",
             }
+            if maintenance and name == "rqalpha-strategy":
+                files["references/bundle.md"] = b"External bundle installation"
+                files["SKILL.md"] += (
+                    b"\nReview artifacts or `backtest show`.\nSee [maintenance](references/bundle.md). Refresh automatically.\n"
+                )
             manifest["skills"][name] = {
                 "path": f"skills/{name}",
                 "version": version,
@@ -86,3 +91,18 @@ def test_archive_rejects_unsafe_members_before_extraction(tmp_path: Path, name: 
         output.writestr(entry, b"outside")
     with pytest.raises(ValueError, match="Unsafe"):
         read_archive(archive, digest(archive.read_bytes()))
+
+
+def test_harness_mapping_keeps_native_data_provisioning_outside_the_agent(tmp_path: Path) -> None:
+    archive = tmp_path / "collection.zip"
+    target = tmp_path / "output"
+    expected = sample_archive(archive, maintenance=True)
+    record = stage(target, archive, expected)
+    guide = (target / "rqalpha-strategy/SKILL.md").read_text()
+    assert "references/bundle.md" not in record["skills"]["rqalpha-strategy"]["files"]
+    assert "Refresh automatically" not in guide and "references/bundle.md" not in guide
+    assert "Example body" in guide and "`backtest show`" not in guide and "`explore`" in guide
+    assert "engine_runtime" in (target / "rqalpha-strategy" / OPERATIONS).read_text()
+    terms = (target / "investorch-portfolio" / OPERATIONS).read_text().splitlines()
+    transfer = next(line for line in terms if line.startswith("| `transfer_portfolio_position`"))
+    assert "`quantity`" in transfer and "transferred_cost" not in transfer

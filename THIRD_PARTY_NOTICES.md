@@ -4,7 +4,7 @@ InvestOrch Harness is licensed under the [Apache License 2.0](LICENSE). That lic
 
 ## Included investment workflows
 
-The bundled copies of `investorch-portfolio`, `qmt-strategy` and `rqalpha-strategy` derive from InvestOrch Skills 0.1.0 under Apache-2.0. The host supplies its own SDK operation guides and adds a top-level version field. See [source provenance](ORIGIN.md). The release includes the reviewed examples and references but no market data, broker software or third-party client implementation.
+The bundled copies of `investorch-portfolio`, `qmt-strategy` and `rqalpha-strategy` derive from InvestOrch Skills 0.2.1 under Apache-2.0. The host supplies its own SDK operation guides and adds a top-level version field. See [source provenance](ORIGIN.md). The release includes the reviewed examples and references but no market data, broker software or third-party client implementation.
 
 ## Python runtime dependencies
 

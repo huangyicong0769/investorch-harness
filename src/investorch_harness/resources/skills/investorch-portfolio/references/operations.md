@@ -23,9 +23,11 @@ Use `P` and `Q` below for identifiers obtained from the selected instance. Follo
 | `adjust_portfolio_position` | `portfolio_id=P`, `code`, `market`, `resulting_quantity`, `resulting_total_cost`, `reason` |
 | `correct_portfolio_entry` | `portfolio_id=P`, `target_entry_id`, `reason` and a typed `replacement` |
 | `transfer_portfolio_cash` | `source_portfolio_id=P`, `destination_portfolio_id=Q`, `amount` |
-| `transfer_portfolio_position` | The same two IDs, `code`, `market`, `quantity` and `transferred_cost` |
+| `transfer_portfolio_position` | The same two IDs, `code`, `market` and `quantity` |
 
 A strategy binding requires the pair `strategy_source_path` and `strategy_parameters_json`. Supply a Workspace-relative file name and a JSON object encoded as a string. For corrections use the tool's exact `type` variant and its fields. Omitted correction time preserves the target's effective time.
+
+Core calculates the proportional cost from the position at the effective time. Send the instrument and quantity for a position transfer. On readback verify both IDs, the common operation ID, matching quantities and the derived `transferred_cost`. Null indicates unknown cost. Zero is a known cost.
 
 ## Confirm the receipt
 
