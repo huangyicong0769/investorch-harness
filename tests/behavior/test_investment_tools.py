@@ -11,11 +11,12 @@ import sys
 import sysconfig
 from contextlib import asynccontextmanager
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from agents import ModelSettings
 from agents.testing import ScriptedModel, assistant_message, function_call
-from investorch.api import AsyncClient
+from investorch.api import AsyncBacktests, AsyncClient
 
 from investorch_harness.agents import create_agent
 from investorch_harness.application import ApplicationCallbacks, open_application_host
@@ -380,14 +381,40 @@ async def test_task_tools_read_existing_failure_without_resubmission_and_gate_ca
     run_id = receipt["run_id"]
     failure = await core.backtests.wait(run_id, timeout=15)
     assert failure["status"] == "FAILED"
+    # A real cancellation of a terminal task is indistinguishable from status in its receipt.
+    with patch.object(AsyncBacktests, "cancel", autospec=True, side_effect=AsyncBacktests.cancel) as cancel:
+        waited = await _review_and_request_cancellation(config, monkeypatch, failure, approve=False)
+        cancel.assert_not_awaited()
+    assert ast.literal_eval(waited) == failure
+    assert (await core.backtests.list())["runs"] == [failure]
+
+
+@pytest.mark.parametrize(("approve", "expected"), [(False, "RUNNING"), (True, "CANCELLED")], ids=["deny", "approve"])
+async def test_task_tools_time_out_on_active_study_and_only_cancel_with_approval(
+    gated_study, monkeypatch, approve, expected
+):
+    config, listener = gated_study
+    core = AsyncClient(root=config.root)
+    run_id = (await core.backtests.submit("study.py", "2025-01-02", "2025-01-15"))["run_id"]
+    async with _hold_worker(listener):
+        live = await core.backtests.status(run_id)
+        assert live["status"] == "RUNNING"
+        waited = await _review_and_request_cancellation(config, monkeypatch, live, approve=approve)
+        assert "WAIT_TIMEOUT" in waited and run_id in waited
+        after = await core.backtests.status(run_id)
+        assert after["status"] == expected
+        assert (await core.backtests.list())["runs"] == [after]
+
+
+async def _review_and_request_cancellation(config, monkeypatch, study, *, approve):
+    run_id = study["run_id"]
     model = ScriptedModel(
         (
             (function_call("get_core_status", {}, call_id="service"),),
             (function_call("get_backtest", {"action": "list"}, call_id="list"),),
-            *(
-                (function_call("get_backtest", {"action": action, "run_id": run_id}, call_id=action),)
-                for action in ("status", "wait", "show")
-            ),
+            (function_call("get_backtest", {"action": "status", "run_id": run_id}, call_id="status"),),
+            (function_call("get_backtest", {"action": "wait", "run_id": run_id, "timeout": 0.1}, call_id="wait"),),
+            (function_call("get_backtest", {"action": "show", "run_id": run_id}, call_id="show"),),
             (function_call("cancel_backtest", {"run_id": run_id}, call_id="cancel"),),
             (assistant_message("Checked."),),
         )
@@ -395,9 +422,9 @@ async def test_task_tools_read_existing_failure_without_resubmission_and_gate_ca
     install_host_models(monkeypatch, lambda _, role: (model if role == "main" else ScriptedModel(), ModelSettings()))
     approvals, outputs = [], []
 
-    async def deny(request, _reason):
-        approvals.append(request.tool_name)
-        return False
+    async def decide(request, _reason):
+        approvals.append((request.tool_name, json.loads(request.arguments)))
+        return approve
 
     async def capture(output, _seq):
         if isinstance(output.event, ToolOutput):
@@ -405,18 +432,25 @@ async def test_task_tools_read_existing_failure_without_resubmission_and_gate_ca
 
     async with open_application_host(
         config,
-        manual_approval_handler=deny,
+        manual_approval_handler=decide,
         callbacks=ApplicationCallbacks(handle_output=capture),
         create_initial_session=False,
         enable_activity=False,
     ) as host:
         session = await host.sessions.create()
         await host.sessions.set_title(session, "Check saved study")
-        await host.runtime.start_run(session, "Check the saved study.", run_options()).task
+        run = host.runtime.start_run(session, "Check the study and request cancellation.", run_options())
+        await asyncio.wait_for(run.task, timeout=10)
         model.assert_complete()
-    assert approvals == ["cancel_backtest"]
-    assert ast.literal_eval(outputs[0])["state"] == "running"
-    assert ast.literal_eval(outputs[1])["runs"] == [failure]
-    assert all(ast.literal_eval(text)["status"] == "FAILED" for text in outputs[2:5])
-    assert ast.literal_eval(outputs[4])["request"]["strategy_path"] == "study.py"
-    assert (await core.backtests.list())["runs"] == [failure]
+    assert approvals == [("cancel_backtest", {"run_id": run_id})]
+    service, listing, status, waited, shown, *cancellation = outputs
+    assert ast.literal_eval(service)["state"] == "running"
+    assert ast.literal_eval(listing)["runs"] == [study]
+    assert ast.literal_eval(status) == study
+    report = ast.literal_eval(shown)
+    assert report["run_id"] == run_id and report["status"] == study["status"]
+    assert report["request"]["strategy_path"] == "study.py"
+    if approve:
+        result = ast.literal_eval(cancellation[0])
+        assert result["run_id"] == run_id and result["status"] == "CANCELLED"
+    return waited
