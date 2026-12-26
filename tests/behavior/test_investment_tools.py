@@ -11,7 +11,7 @@ import sys
 import sysconfig
 from contextlib import asynccontextmanager
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 import pytest
 from agents import ModelSettings
@@ -158,6 +158,7 @@ async def test_inspection_and_backtest_respect_approval_and_forward_the_result(t
     from investorch_harness.tools import quant
 
     config = make_test_config(tmp_path, {"compaction": {"auto_enabled": False}, "backtest": {"use_cnequity": False}})
+    config.update("backtest.default_initial_cash", 4321, persist=False)
     symbols = ["600000.XSHG"]
     arguments = {
         "strategy_path": "study.py",
@@ -408,12 +409,13 @@ async def test_task_tools_time_out_on_active_study_and_only_cancel_with_approval
 
 async def _review_and_request_cancellation(config, monkeypatch, study, *, approve):
     run_id = study["run_id"]
+    timeout = 0.1
     model = ScriptedModel(
         (
             (function_call("get_core_status", {}, call_id="service"),),
             (function_call("get_backtest", {"action": "list"}, call_id="list"),),
             (function_call("get_backtest", {"action": "status", "run_id": run_id}, call_id="status"),),
-            (function_call("get_backtest", {"action": "wait", "run_id": run_id, "timeout": 0.1}, call_id="wait"),),
+            (function_call("get_backtest", {"action": "wait", "run_id": run_id, "timeout": timeout}, call_id="wait"),),
             (function_call("get_backtest", {"action": "show", "run_id": run_id}, call_id="show"),),
             (function_call("cancel_backtest", {"run_id": run_id}, call_id="cancel"),),
             (assistant_message("Checked."),),
@@ -439,8 +441,10 @@ async def _review_and_request_cancellation(config, monkeypatch, study, *, approv
     ) as host:
         session = await host.sessions.create()
         await host.sessions.set_title(session, "Check saved study")
-        run = host.runtime.start_run(session, "Check the study and request cancellation.", run_options())
-        await asyncio.wait_for(run.task, timeout=10)
+        with patch.object(AsyncBacktests, "wait", autospec=True, side_effect=AsyncBacktests.wait) as wait:
+            run = host.runtime.start_run(session, "Check the study and request cancellation.", run_options())
+            await asyncio.wait_for(run.task, timeout=10)
+            wait.assert_awaited_once_with(ANY, run_id, timeout=timeout)
         model.assert_complete()
     assert approvals == [("cancel_backtest", {"run_id": run_id})]
     service, listing, status, waited, shown, *cancellation = outputs

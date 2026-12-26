@@ -217,7 +217,9 @@ def test_worker_settings_require_persistence_and_temporary_inputs_keep_false_and
     cash, params = config.backtest_inputs(None, BacktestOverrides(tax_multiplier=0))
     assert cash == 4321 and params.stock_t1 is False and params.tax_multiplier == 0
     assert params.stock_min_commission is None
-    assert config.backtest_inputs(1234, BacktestOverrides(stock_t1=True))[1].stock_t1 is True
+    cash, params = config.backtest_inputs(1234, BacktestOverrides(stock_t1=True))
+    assert cash == 1234
+    assert params.stock_t1 is True and params.tax_multiplier == 0.2
     assert Client(root=tmp_path).settings.snapshot()["backtest.stock_t1"] is True
     config.reset(["backtest.stock_t1", "backtest.tax_multiplier", "backtest.default_initial_cash"])
     assert config.backtest_inputs(None, None) == (None, None)
