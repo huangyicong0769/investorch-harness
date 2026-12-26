@@ -62,7 +62,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dist", type=Path, default=ROOT / "dist")
     parser.add_argument("--python", default=(ROOT / ".python-version").read_text().strip())
+    parser.add_argument("--core-wheel", type=Path, help="Test an exact local Core candidate in both installations")
     options = parser.parse_args()
+    candidate = []
+    if options.core_wheel is not None:
+        wheel = options.core_wheel.resolve(strict=True)
+        if not wheel.match("investorch-*.whl"):
+            parser.error("--core-wheel requires an investorch wheel")
+        print(f"Core {hashlib.sha256(wheel.read_bytes()).hexdigest()}  {wheel.name}", flush=True)
+        candidate = ["--with", str(wheel)]
     artifacts = verify_layout(options.dist.resolve())
     with tempfile.TemporaryDirectory(prefix="harness-qualification-") as temporary:
         base = Path(temporary).resolve()
@@ -88,6 +96,7 @@ def main() -> None:
                     options.python,
                     "--with",
                     str(artifact),
+                    *candidate,
                     "python",
                     str(test),
                 ],

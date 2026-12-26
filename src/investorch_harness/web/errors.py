@@ -6,6 +6,7 @@ from typing import NoReturn
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from investorch.api import ServiceError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from investorch_harness.application import (
@@ -147,6 +148,10 @@ def _error_payload(code: str, message: str, details: dict[str, object] | None = 
 
 
 def install_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(ServiceError)
+    async def handle_service_error(_request: Request, error: ServiceError) -> JSONResponse:
+        return JSONResponse(status_code=503, content=_error_payload(error.code, str(error)))
+
     @app.exception_handler(APIError)
     async def handle_api_error(_request: Request, error: APIError) -> JSONResponse:
         return JSONResponse(

@@ -4,14 +4,18 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from investorch.api import CoreConfig, init_core, open_core
+from investorch.api import Client, CoreConfig, init_core
 
 from investorch_harness.config import ConfigError, load_config
 from investorch_harness.initializer import initialize
 
 
 def files(root: Path) -> dict[Path, bytes]:
-    return {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}
+    return {
+        path.relative_to(root): path.read_bytes()
+        for path in root.rglob("*")
+        if path.is_file() and path.suffix != ".log"
+    }
 
 
 def test_external_settings_refresh_the_next_snapshot_with_restart_and_temporary_values(tmp_path):
@@ -19,12 +23,12 @@ def test_external_settings_refresh_the_next_snapshot_with_restart_and_temporary_
     initialize(config)
     original = config.snapshot()
     initial_host = config.root_config_path.read_bytes()
-    core = open_core(root=tmp_path)
-    defaults = core.config
+    core = Client(root=tmp_path)
+    defaults = core.settings.snapshot()
     t1 = defaults["backtest.stock_t1"]
     overlay = defaults["backtest.use_cnequity"]
     config.update("backtest.stock_t1", not t1, persist=False)
-    assert open_core(root=tmp_path).config["backtest.stock_t1"] is t1
+    assert Client(root=tmp_path).settings.snapshot()["backtest.stock_t1"] is t1
     core.settings.update_many(
         {
             "backtest.default_initial_cash": 120000,
@@ -34,7 +38,7 @@ def test_external_settings_refresh_the_next_snapshot_with_restart_and_temporary_
             "portfolio_tools.default_ledger_limit": 53,
         }
     )
-    with pytest.raises(ConfigError, match="outside"):
+    with pytest.raises(ConfigError, match="changed"):
         config.update("backtest.default_initial_cash", 17)
     fresh = config.snapshot()
     assert set(fresh.pending_restart()) == {
@@ -63,7 +67,7 @@ def test_external_settings_refresh_the_next_snapshot_with_restart_and_temporary_
 
 def test_core_and_host_persistent_changes_have_exactly_one_owner(tmp_path):
     core = init_core(root=tmp_path, workspace="research/work", state="data/private")
-    core.settings.update_many({"backtest.slippage": 0.01})
+    Client(root=tmp_path).settings.update_many({"backtest.slippage": 0.01})
     host = tmp_path / "investorch.toml"
     host.write_text(
         '# preserve old values\n[paths]\nworkspace = "old"\nstate = "retired"\n[backtest]\nslippage = 0.9\n[portfolio_tools]\ndefault_ledger_limit=23\n[cnequity]\nconfig_path="retired.toml"\nmcp_cache_tools_list = false\n'
@@ -74,9 +78,9 @@ def test_core_and_host_persistent_changes_have_exactly_one_owner(tmp_path):
     assert config.workspace_dir == tmp_path / "research/work"
     assert config.state_dir == tmp_path / "data/private"
     assert config["backtest.slippage"] == 0.01
-    assert config["portfolio_tools.default_ledger_limit"] == core.config["portfolio_tools.default_ledger_limit"]
+    assert config["portfolio_tools.default_ledger_limit"] == core["portfolio_tools.default_ledger_limit"]
     assert config["cnequity.mcp_cache_tools_list"] is False
-    assert config.cnequity_config_path == core.config.cnequity_config_path
+    assert config.cnequity_config_path == core.cnequity_config_path
     assert "portfolio_tools.default_ledger_limit" not in config.override_keys()
     assert (config.state_dir / "harness.json").is_file()
     assert not (tmp_path / "retired").exists() and not (tmp_path / "state").exists()
@@ -100,6 +104,7 @@ def test_core_and_host_persistent_changes_have_exactly_one_owner(tmp_path):
 def test_composed_update_rejects_mixed_owners_and_invalid_combinations_atomically(tmp_path):
     config = load_config(tmp_path)
     initialize(config)
+    Client(root=tmp_path).settings.snapshot()
     before = files(tmp_path)
     changes = {"backtest.slippage": 0.01, "runtime.max_turns": 35}
     with pytest.raises(ConfigError, match="separately"):
@@ -175,3 +180,58 @@ def test_full_backup_rejects_a_stale_host_projection(tmp_path):
     with pytest.raises(ConfigError, match="changed"):
         create_backup(config, output)
     assert not output.exists()
+
+
+def test_manual_edits_require_reload_and_harness_does_not_activate_pending_service_changes(tmp_path):
+    config = load_config(tmp_path)
+    initialize(config)
+    client = Client(root=tmp_path)
+    before = config.snapshot()
+    path = tmp_path / "core.toml"
+    path.write_text(path.read_text() + '\n[backtest]\nmax_workers = 2\nrqalpha_bundle_dir = "other"\n')
+    assert config.snapshot()["backtest.max_workers"] == before["backtest.max_workers"]
+    assert client.settings.reload()["restart_required"] == ["backtest.rqalpha_bundle_dir"]
+    assert config.snapshot()["backtest.max_workers"] == 2
+    reopened = load_config(tmp_path)
+    initialize(reopened)
+    assert reopened.rqalpha_bundle_dir == before.rqalpha_bundle_dir
+    assert reopened.pending_restart() == ["backtest.rqalpha_bundle_dir"]
+    assert reopened.public(saved=True)["backtest"]["rqalpha_bundle_dir"] == "other"
+    client.service.restart()
+    with pytest.raises(ConfigError, match="Restart Harness"):
+        reopened.snapshot()
+
+
+def test_worker_settings_require_persistence_and_temporary_inputs_keep_false_and_zero(tmp_path):
+    from investorch.api import BacktestOverrides
+
+    config = load_config(tmp_path)
+    initialize(config)
+    for key, value in (("python_executable", "/example/python"), ("max_workers", 1), ("max_pending", 0)):
+        with pytest.raises(ConfigError, match="persist=true"):
+            config.update(f"backtest.{key}", value, persist=False)
+    config.update_many(
+        {"backtest.stock_t1": False, "backtest.tax_multiplier": 0.2, "backtest.default_initial_cash": 4321},
+        persist=False,
+    )
+    cash, params = config.backtest_inputs(None, BacktestOverrides(tax_multiplier=0))
+    assert cash == 4321 and params.stock_t1 is False and params.tax_multiplier == 0
+    assert params.stock_min_commission is None
+    assert config.backtest_inputs(1234, BacktestOverrides(stock_t1=True))[1].stock_t1 is True
+    assert Client(root=tmp_path).settings.snapshot()["backtest.stock_t1"] is True
+    config.reset(["backtest.stock_t1", "backtest.tax_multiplier", "backtest.default_initial_cash"])
+    assert config.backtest_inputs(None, None) == (None, None)
+
+
+def test_live_core_and_disk_paths_must_match_before_writing_host_files(tmp_path):
+    original = init_core(root=tmp_path)
+    client = Client(root=tmp_path)
+    client.service.start()
+    other = tmp_path / "alternate"
+    other.mkdir()
+    original.root_config_path.write_text('format_version = 1\n[paths]\nworkspace = "alternate"\n')
+    with pytest.raises(ConfigError, match="paths differ"):
+        initialize(load_config(tmp_path))
+    assert not list(other.iterdir())
+    assert not (original.state_dir / "sessions.db").exists()
+    assert not (tmp_path / "investorch.toml").exists()

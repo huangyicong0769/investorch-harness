@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 from agents import set_tracing_disabled
+from investorch.api import AsyncClient
 
 from investorch_harness.application import open_application_host
 from investorch_harness.config import REQUIRED_AGENT_ROLES, AppConfig
@@ -93,7 +94,10 @@ async def main() -> int:
     try:
         with tempfile.TemporaryDirectory(prefix="investorch-deepseek-") as temporary:
             config = smoke_config(Path(temporary) / "session", key)
-            await check_responses(config)
+            try:
+                await check_responses(config)
+            finally:
+                await AsyncClient(root=config.root).service.stop()
     except (DeepSeekResponseError, AssertionError) as error:
         print(f"Flash Responses / Session: FAIL {error}", flush=True)
         return 1

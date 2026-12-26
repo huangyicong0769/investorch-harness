@@ -23,6 +23,7 @@ from typing import Any
 
 import httpx
 from agents import set_tracing_disabled
+from investorch.api import Client
 
 from investorch_harness.config import REQUIRED_AGENT_ROLES, load_config
 from investorch_harness.web.server import create_web_app
@@ -379,6 +380,10 @@ def main() -> int:
         report["error_type"] = type(error).__name__
         if isinstance(error, QualificationFailure):
             report["error"] = str(error)
+    finally:
+        service = Client(root=root).service
+        if service.status()["state"] == "running":
+            service.stop()
     report["finished_at"] = datetime.now(UTC).isoformat()
     options.output.parent.mkdir(parents=True, exist_ok=True)
     options.output.write_text(json.dumps(report, indent=2) + "\n")

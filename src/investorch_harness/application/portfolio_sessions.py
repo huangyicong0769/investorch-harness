@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 
-from investorch.api import PortfolioOperations
+from investorch.api import AsyncPortfolios
 
 from investorch_harness.context import AppState
 from investorch_harness.inputs import UserInput
@@ -32,7 +32,7 @@ class PortfolioSessionWorkflows:
         state: AppState,
         runtime: AgentRuntime,
         sessions: SessionOperations,
-        portfolios: PortfolioOperations,
+        portfolios: AsyncPortfolios,
     ) -> None:
         self._state = state
         self._runtime = runtime

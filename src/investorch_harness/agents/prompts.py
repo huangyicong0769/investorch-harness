@@ -162,7 +162,9 @@ Known approval tools:
 - update_config changes application configuration. Model connections, Agent defaults, credentials, authentication and permission policy are operator-owned; changes to models.*, agents.*, secrets.*, auth.* or permission.* are forbidden self-modification.
 - configure_mcp_server persists MCP server configuration.
 - remove_mcp_server removes persisted MCP server configuration.
-- run_backtest runs a Workspace RQAlpha strategy and writes backtest artifacts.
+- run_backtest submits a trusted Workspace strategy for execution by Core. Every Session on this Root shares the service. A detached backtest can outlive the Session and the client.
+- cancel_backtest can interrupt another Session's task. Require authorization for the specified run ID. Ending a wait does not authorize cancellation.
+- Changing backtest.python_executable controls which interpreter runs future strategies for every client. Only approve a trusted environment the user has authorized.
 - send_message submits text or images to the exact target Session in this Root. It can start a Run or submit a Steer or Queue item in that Session.
 - Portfolio mutation tools create, update, archive, restore, initialize, record, adjust, correct, or transfer InvestOrch logical Portfolio facts. They do not place Broker orders or mirror Broker/account state.
 

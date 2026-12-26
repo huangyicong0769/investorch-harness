@@ -20,6 +20,9 @@ def test_no_private_core_imports_ledger_writers_or_local_backtest_engine() -> No
                 modules = [alias.name for alias in node.names]
             elif isinstance(node, ast.ImportFrom):
                 modules = [node.module or ""]
+                if node.module == "investorch.api":
+                    direct = {"PortfolioOperations", "BacktestOperations", "open_core", "CoreSettings"}
+                    assert not direct.intersection(alias.name for alias in node.names), file
                 if node.module == "investorch.contracts":
                     assert all(alias.name == "portfolio" for alias in node.names)
             for module in modules:

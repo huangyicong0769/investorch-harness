@@ -137,25 +137,24 @@ async def test_corrupt_database_enters_recovery_without_initializing_other_state
 
 @pytest.mark.parametrize("evidence", ["sessions", "portfolio", "journal", "registry", "legacy-sessions"])
 async def test_missing_existing_database_requires_recovery_without_writes(tmp_path: Path, evidence: str) -> None:
-    from investorch.api import init_portfolio_storage
-
     from investorch_harness.diagnostics import doctor_checks
     from investorch_harness.storage import init_session_metadata
 
     root = tmp_path / "root"
-    if evidence == "sessions":
+    if evidence in {"sessions", "portfolio"}:
         core = init_core(root=root)
-        core.config.portfolio_db.unlink()
+        if evidence == "sessions":
+            core.portfolio_db.unlink()
+        else:
+            core.root_config_path.unlink()
     config = load_config(root=root)
     config.state_dir.mkdir(parents=True, exist_ok=True)
     if evidence in {"sessions", "legacy-sessions"}:
         init_session_metadata(config.sessions_db)
-    elif evidence == "portfolio":
-        init_portfolio_storage(config.portfolio_db)
     elif evidence == "journal":
         config.session_journal_dir.mkdir()
         (config.session_journal_dir / "existing-session.jsonl").write_text('{"type":"user_message"}\n')
-    else:
+    elif evidence == "registry":
         (config.state_dir / "skills.json").write_text("{}")
     before = {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}
     checks = {item["code"]: item for item in doctor_checks(root)}
@@ -220,7 +219,7 @@ async def test_skill_http_controls_preserve_ownership_and_session_retry_identity
 
 
 async def test_settings_view_tracks_external_core_writes_and_prevents_partial_batches(tmp_path: Path) -> None:
-    from investorch.api import open_core
+    from investorch.api import AsyncClient
 
     async with open_test_web(tmp_path) as web:
         config = web.host.config
@@ -232,8 +231,8 @@ async def test_settings_view_tracks_external_core_writes_and_prevents_partial_ba
         )
         assert rejected.status_code == 422 and "separately" in rejected.text
         assert [file.read_bytes() for file in files] == before
-        core = open_core(root=config.root)
-        core.settings.update_many(
+        core = AsyncClient(root=config.root)
+        await core.settings.update_many(
             {"backtest.default_initial_cash": 125000, "backtest.rqalpha_bundle_dir": "other/bundle"}
         )
         response = await web.client.get("/api/config")
@@ -246,13 +245,13 @@ async def test_settings_view_tracks_external_core_writes_and_prevents_partial_ba
         assert config.rqalpha_bundle_dir == original_bundle
         result = await web.client.patch("/api/config", json={"changes": {"portfolio_tools.default_ledger_limit": 71}})
         assert result.status_code == 200
-        assert open_core(root=config.root).config["portfolio_tools.default_ledger_limit"] == 71
+        assert (await core.settings.snapshot())["portfolio_tools.default_ledger_limit"] == 71
         assert files[0].read_bytes() == before[0]
 
 
 async def test_pure_core_accepts_setup_but_lost_bound_sessions_require_recovery(tmp_path: Path) -> None:
     core = init_core(root=tmp_path, workspace="study", state="books")
-    before = core.config.portfolio_db.read_bytes()
+    before = core.portfolio_db.read_bytes()
     for status in ("setup_required", "recovery_required"):
         app = create_web_app(root=tmp_path)
         async with (
@@ -261,7 +260,7 @@ async def test_pure_core_accepts_setup_but_lost_bound_sessions_require_recovery(
         ):
             state = (await client.get("/api/setup/state")).json()
             assert state["status"] == status, state
-        assert core.config.portfolio_db.read_bytes() == before
+        assert core.portfolio_db.read_bytes() == before
         assert (tmp_path / "books/harness.json").is_file()
         assert not (tmp_path / "state").exists()
         if status == "setup_required":

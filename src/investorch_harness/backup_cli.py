@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from investorch.api import ConfigError as CoreConfigError
-from investorch.api import InstanceError
+from investorch.api import InstanceError, ServiceError
 
 from investorch_harness.config import ConfigError, load_config
 
@@ -43,7 +43,7 @@ def execute(options: argparse.Namespace) -> None:
                 file=sys.stderr,
             )
             return
-        print("Offline backup: stop all InvestOrch clients and other writers before continuing.", file=sys.stderr)
+        print("Offline backup: stop all clients, Core Service and other writers before continuing.", file=sys.stderr)
         if options.include_sensitive_config:
             print("Warning: this unencrypted backup will contain raw configuration credentials.", file=sys.stderr)
         result = create_backup(
@@ -55,6 +55,6 @@ def execute(options: argparse.Namespace) -> None:
         for warning in result["manifest"]["warnings"]:
             print(warning, file=sys.stderr)
         print(json.dumps(result, indent=2))
-    except (BackupError, ConfigError, CoreConfigError, InstanceError, OSError) as exc:
+    except (BackupError, ConfigError, CoreConfigError, InstanceError, ServiceError, OSError) as exc:
         print(f"Backup failed: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc

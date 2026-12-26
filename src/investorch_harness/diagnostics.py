@@ -158,7 +158,7 @@ def doctor_checks(root: Path | None = None, upgrade: bool = False) -> list[dict[
             if status == 1
             else "Local upgrade checks passed",
             "This preflight did not modify local state or test network connectivity.",
-            "Stop InvestOrch, create and verify an offline backup; follow migration and Skill update guidance, then restart. "
+            "Stop all clients and Core Service, create and verify an offline backup, follow migration and Skill update guidance, then restart. "
             "Use investorch migrate instance or investorch migrate portfolio for Core. Use investorch-agent migrate sessions for the host.",
         )
     return checks

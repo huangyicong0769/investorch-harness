@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Literal
 
 from agents import RunContextWrapper
@@ -70,7 +71,7 @@ async def get_portfolio_ledger(
         context.context.portfolios,
         portfolio_id=portfolio_id,
         limit=limit,
-        config=context.context.config.snapshot(),
+        config=await asyncio.to_thread(context.context.config.snapshot),
     )
 
 

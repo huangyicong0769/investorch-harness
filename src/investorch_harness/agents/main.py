@@ -47,6 +47,9 @@ def create_agent(
         tools.list_mcp_servers,
         tools.remove_mcp_server,
         tools.run_backtest,
+        tools.get_core_status,
+        tools.get_backtest,
+        tools.cancel_backtest,
         tools.update_config,
         tools.write_todos,
     ]

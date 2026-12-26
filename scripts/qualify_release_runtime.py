@@ -23,6 +23,7 @@ from pathlib import Path
 
 import tomlkit
 from agents import set_tracing_disabled
+from investorch.api import Client
 
 from investorch_harness.config import AppConfig
 from investorch_harness.config_schema import REQUIRED_AGENT_ROLES
@@ -123,13 +124,20 @@ def main() -> int:
         "versions": {name: version(name) for name in ("investorch-harness", "investorch", "openai-agents", "textual")},
         "checks": {},
     }
+    service = Client(root=root).service
     try:
         report["checks"]["plain"] = qualify_terminal(config, evidence, plain=True)
+        status = service.status()
+        assert status["state"] == "running"
         report["checks"]["tui"] = qualify_terminal(config, evidence, plain=False)
+        assert service.status()["service"]["pid"] == status["service"]["pid"]
+        report["checks"]["same_core_after_exit"] = True
         report["status"] = "passed"
     except Exception as error:
         report.update(status="failed", error=f"{type(error).__name__}: {error}")
     finally:
+        if service.status()["state"] == "running":
+            service.stop()
         (evidence / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
     print(
         json.dumps(

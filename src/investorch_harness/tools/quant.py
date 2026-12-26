@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-from typing import Any
+import math
+from typing import Any, Literal
 
 from agents import RunContextWrapper
-from investorch.api import BacktestOperations, BacktestOverrides
+from investorch.api import AsyncClient, BacktestOverrides
 
 from investorch_harness.context import AgentContext
 from investorch_harness.tools.errors import tool
 
 
 @tool
-def inspect_rqalpha_data(
+async def inspect_rqalpha_data(
     context: RunContextWrapper[AgentContext],
     symbols: list[str] | None = None,
 ) -> dict[str, Any]:
@@ -25,11 +26,11 @@ def inspect_rqalpha_data(
     Returns:
         Bundle availability, metadata and observed daily-bar ranges. share_transformations preserves source records and reports whether predecessor/successor instrument metadata exists; these flags describe references, not execution validity.
     """
-    return BacktestOperations(config=context.context.config.snapshot()).inspect(symbols)
+    return await AsyncClient(root=context.context.config.root).backtests.inspect(symbols)
 
 
 @tool(needs_approval=True)
-def run_backtest(
+async def run_backtest(
     context: RunContextWrapper[AgentContext],
     strategy_path: str,
     start_date: str,
@@ -37,6 +38,7 @@ def run_backtest(
     initial_cash: float | None = None,
     benchmark: str | None = None,
     parameters: BacktestOverrides | None = None,
+    detach: bool = False,
 ) -> dict[str, Any]:
     """
     Run a Workspace RQAlpha Python strategy through the configured approval policy.
@@ -56,10 +58,16 @@ def run_backtest(
 
         parameters: Single-run simulation and cost overrides. Omitted or null fields inherit application defaults; false and 0 override them. Use these for experiments, and update configuration only when the user asks to change defaults.
 
+        detach: Submit and return the run ID immediately. Keep this ID to check the task from any Session on this Root.
+
     Returns:
-        Engine metadata, requested parameters in runtime, initialized settings and fee models in engine_runtime, summary and Workspace-relative artifacts. Check the RQAlpha environment, warnings and actual fills for overrides. diagnostics contains execution status, warning_count, error_count and a native warning/error preview bounded by backtest.max_log_preview_chars; preview_truncated signals more content in artifacts.execution_log. Execution completion alone does not establish strategy correctness. Inspect the log by date or instrument when holdings or fills differ from targets.
+        With detach, the run ID and current task status. Otherwise, engine metadata, requested parameters in runtime, initialized settings and fee models in engine_runtime, summary and Workspace-relative artifacts. Check the RQAlpha environment, warnings and actual fills for overrides. diagnostics contains execution status, warning_count, error_count and a native warning/error preview bounded by backtest.max_log_preview_chars; preview_truncated signals more content in artifacts.execution_log. Execution completion alone does not establish strategy correctness. Inspect the log by date or instrument when holdings or fills differ from targets.
     """
-    return BacktestOperations(config=context.context.config).run(
+    config = context.context.config
+    initial_cash, parameters = config.backtest_inputs(initial_cash, parameters)
+    backtests = AsyncClient(root=config.root).backtests
+    execute = backtests.submit if detach else backtests.run
+    return await execute(
         strategy_path=strategy_path,
         start_date=start_date,
         end_date=end_date,
@@ -67,3 +75,51 @@ def run_backtest(
         benchmark=benchmark,
         parameters=parameters,
     )
+
+
+@tool
+async def get_core_status(context: RunContextWrapper[AgentContext]) -> dict[str, Any]:
+    """Check the local Core client, running service and Worker queue without starting a service."""
+    return await AsyncClient(root=context.context.config.root).service.status()
+
+
+@tool
+async def get_backtest(
+    context: RunContextWrapper[AgentContext],
+    action: Literal["list", "status", "wait", "show"],
+    run_id: str | None = None,
+    timeout: float | None = None,
+) -> dict[str, Any]:
+    """
+    Check a backtest submitted on this Root. Reading a saved result never executes the strategy.
+
+    Args:
+        action: List tasks, check status, wait for a terminal state or show saved results and diagnostics.
+        run_id: Required except for list. Use list to recover a lost submission receipt before retrying.
+        timeout: Optional positive seconds for wait only. Ending a wait leaves the task running.
+    """
+    if timeout is not None and (action != "wait" or not math.isfinite(timeout) or timeout <= 0):
+        raise ValueError("Only wait accepts a timeout. Use positive finite seconds.")
+    backtests = AsyncClient(root=context.context.config.root).backtests
+    if action == "list":
+        if run_id is not None:
+            raise ValueError("Omit run_id when listing tasks.")
+        return await backtests.list()
+    if not run_id:
+        raise ValueError("Provide the run_id returned by run_backtest.")
+    if action == "wait":
+        return await backtests.wait(run_id, timeout=timeout)
+    if action == "status":
+        return await backtests.status(run_id)
+    return await backtests.show(run_id)
+
+
+@tool(needs_approval=True)
+async def cancel_backtest(context: RunContextWrapper[AgentContext], run_id: str) -> dict[str, Any]:
+    """
+    Explicitly cancel a queued or running backtest on this Root, subject to approval.
+
+    Args:
+        run_id: Exact task ID the user wants to cancel. Other Sessions may share the service.
+    """
+    return await AsyncClient(root=context.context.config.root).backtests.cancel(run_id)

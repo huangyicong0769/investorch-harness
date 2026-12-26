@@ -5,8 +5,8 @@ import shlex
 from importlib.resources import files
 from pathlib import Path
 
+from investorch.api import Client, InstanceError, PortfolioStorageError, ServiceError, init_core, open_instance
 from investorch.api import ConfigError as CoreConfigError
-from investorch.api import InstanceError, PortfolioStorageError, init_core, open_core
 
 from investorch_harness.config import AppConfig, ConfigError
 from investorch_harness.skills.bundled import initialize_skills
@@ -59,7 +59,7 @@ def initialize(config: AppConfig) -> bool:
     check_host_state(config)
     try:
         if (config.root / "core.toml").exists():
-            core = open_core(root=config.root)
+            core = open_instance(config.root)
         elif config.root.exists() and any(config.root.iterdir()):
             location = shlex.quote(str(config.root))
             raise ConfigError(
@@ -68,9 +68,14 @@ def initialize(config: AppConfig) -> bool:
             )
         else:
             core = init_core(root=config.root)
-        config.bind_core(core.config)
+        config.bind_core(core)
+        # Check the live binding before materializing any host files. On-disk
+        # paths may have changed while an older service still owns this Root.
+        client = Client(root=config.root)
+        if client.service.status()["state"] != "stopped":
+            config.bind_service(client.settings.snapshot())
         config.reserve_job_directory(config["execution.background_job_dir"])
-    except (InstanceError, CoreConfigError, PortfolioStorageError) as exc:
+    except (InstanceError, CoreConfigError, PortfolioStorageError, ServiceError) as exc:
         raise ConfigError(str(exc)) from None
 
     root_config_created = config.ensure_local_file()

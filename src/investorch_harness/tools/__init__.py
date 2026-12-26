@@ -35,7 +35,7 @@ from .portfolio import (
     transfer_portfolio_position,
     update_portfolio,
 )
-from .quant import inspect_rqalpha_data, run_backtest
+from .quant import cancel_backtest, get_backtest, get_core_status, inspect_rqalpha_data, run_backtest
 from .sessions import make_session_tools
 from .skills import (
     inspect_skill,
@@ -53,6 +53,7 @@ __all__ = (
     "adjust_portfolio_position",
     "archive_portfolio",
     "calculate",
+    "cancel_backtest",
     "close_execution",
     "configure_mcp_server",
     "correct_portfolio_entry",
@@ -62,7 +63,9 @@ __all__ = (
     "exec_command",
     "explore",
     "format_background_jobs",
+    "get_backtest",
     "get_config",
+    "get_core_status",
     "get_current_time",
     "get_portfolio",
     "get_portfolio_ledger",

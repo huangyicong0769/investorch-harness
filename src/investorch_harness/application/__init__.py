@@ -6,7 +6,6 @@ from investorch.api import (
     PortfolioCorrectionError,
     PortfolioMutationResult,
     PortfolioOperationError,
-    PortfolioOperations,
     PortfolioSequenceRetryExhaustedError,
     PortfolioTransferCurrencyError,
 )
@@ -59,7 +58,6 @@ __all__ = [
     "PortfolioCorrectionError",
     "PortfolioMutationResult",
     "PortfolioOperationError",
-    "PortfolioOperations",
     "PortfolioSequenceRetryExhaustedError",
     "PortfolioSessionResult",
     "PortfolioSessionWorkflows",

@@ -114,7 +114,7 @@ async def test_saved_connection(body: TestConnectionRequest, request: Request) -
     from investorch_harness.config import ConfigError
     from investorch_harness.llm.oauth import ChatGPTAuthError
 
-    config = available_config(request).snapshot()
+    config = available_config(request).snapshot(refresh_core=False)
     try:
         config.activate_saved_for_startup()
         connection = config.model_connection(body.connection)

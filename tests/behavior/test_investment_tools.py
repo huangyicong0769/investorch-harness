@@ -8,9 +8,10 @@ import json
 import pytest
 from agents import ModelSettings
 from agents.testing import ScriptedModel, assistant_message, function_call
+from investorch.api import AsyncClient
 
 from investorch_harness.agents import create_agent
-from investorch_harness.application import ApplicationCallbacks, PortfolioOperations, open_application_host
+from investorch_harness.application import ApplicationCallbacks, open_application_host
 from investorch_harness.output import ToolOutput
 from tests.support.config import make_test_config
 from tests.support.model_connections import install_host_models
@@ -39,9 +40,12 @@ def test_agent_exposes_read_only_inspection_and_approval_gated_writes(tmp_path, 
     config = make_test_config(tmp_path, {"backtest": {"use_cnequity": overlay}})
     tools = {tool.name: tool for tool in create_agent(ScriptedModel(), ModelSettings(), config).tools}
     assert {name for name in tools if "portfolio" in name} == READS | WRITES
-    assert all(tools[name].strict_json_schema for name in READS | WRITES | {"run_backtest"})
-    assert all(tools[name].needs_approval is True for name in WRITES | {"run_backtest"})
-    assert all(tools[name].needs_approval is False for name in READS)
+    assert all(
+        tools[name].strict_json_schema
+        for name in READS | WRITES | {"run_backtest", "get_backtest", "cancel_backtest", "get_core_status"}
+    )
+    assert all(tools[name].needs_approval is True for name in WRITES | {"run_backtest", "cancel_backtest"})
+    assert all(tools[name].needs_approval is False for name in READS | {"get_backtest", "get_core_status"})
     assert ("inspect_rqalpha_data" in tools) is not overlay
     if not overlay:
         assert tools["inspect_rqalpha_data"].needs_approval is False
@@ -72,7 +76,7 @@ def test_agent_exposes_read_only_inspection_and_approval_gated_writes(tmp_path, 
 
 async def test_approval_transfer_and_failed_notification_preserve_one_ledger_operation(tmp_path, monkeypatch):
     config = make_test_config(tmp_path, {"compaction": {"auto_enabled": False}})
-    reader = PortfolioOperations(config=config)
+    reader = AsyncClient(root=config.root).portfolios
     initial = await reader.create(name="First", base_currency="CNY")
     target = await reader.create(name="Second", base_currency="CNY")
     model = ScriptedModel(
@@ -168,14 +172,15 @@ async def test_inspection_and_backtest_respect_approval_and_forward_the_result(t
     results = []
 
     class Backtests:
-        def __init__(self, *, config):
-            self.root = config.root
+        def __init__(self, *, root):
+            self.root = root
+            self.backtests = self
 
-        def inspect(self, requested):
+        async def inspect(self, requested):
             calls.append(("inspect", self.root, requested))
             return inspection
 
-        def run(self, **request):
+        async def run(self, **request):
             overrides = request.pop("parameters")
             request["parameters"] = overrides.model_dump(exclude_none=True)
             calls.append(("run", self.root, request))
@@ -185,7 +190,7 @@ async def test_inspection_and_backtest_respect_approval_and_forward_the_result(t
                 raise error
             return receipt
 
-    monkeypatch.setattr(quant, "BacktestOperations", Backtests)
+    monkeypatch.setattr(quant, "AsyncClient", Backtests)
     model = ScriptedModel(
         (
             (function_call("inspect_rqalpha_data", {"symbols": symbols}, call_id="inspect"),),
@@ -235,7 +240,7 @@ async def test_approved_position_transfer_uses_the_core_basis_and_preserves_its_
     from investorch.api import InstrumentId, OpeningPosition
 
     config = make_test_config(tmp_path, {"compaction": {"auto_enabled": False}})
-    ops = PortfolioOperations(config=config)
+    ops = AsyncClient(root=config.root).portfolios
     source = await ops.create(name="Source", base_currency="CNY")
     target = await ops.create(name="Target", base_currency="CNY")
     stock = InstrumentId("600000", "SH")
@@ -286,3 +291,87 @@ async def test_approved_position_transfer_uses_the_core_basis_and_preserves_its_
     assert credit.payload.snapshot.components() == {opening.entries[0].entry_id: (300, 3001)}
     for portfolio in (source, target):
         assert (await ops.get_state(portfolio.id)).holdings[stock].total_cost == 3001
+
+
+async def test_detached_study_survives_session_clear_and_client_exit(tmp_path):
+    """Use a missing bundle to exercise a real Worker and saved failure without market data."""
+    import asyncio
+    import sys
+
+    config = make_test_config(tmp_path, {"compaction": {"auto_enabled": False}})
+    (config.workspace_dir / "study.py").write_text("def init(context): pass\n")
+    client = AsyncClient(root=config.root)
+    assert (await client.service.status())["state"] == "stopped"
+    child = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-m",
+        "tests.support.backtest_host",
+        str(config.root),
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    stdout, stderr = await asyncio.wait_for(child.communicate(), timeout=60)
+    assert child.returncode == 0, stderr.decode()
+    receipt = json.loads(stdout)
+    assert receipt["approvals"] == ["run_backtest"]
+    assert receipt["status"] in {"QUEUED", "RUNNING"}
+    assert (await client.service.status())["service"]["pid"] == receipt["pid"]
+    run_id = receipt["run_id"]
+    result = await client.backtests.wait(run_id, timeout=60)
+    assert result["status"] == "FAILED"
+    assert result["worker"]["pid"] not in (child.pid, receipt["pid"])
+    saved = await client.backtests.show(run_id)
+    assert saved["request"]["runtime"]["tax_multiplier"] == 0
+    assert saved["status"] == "FAILED" and saved["error"]
+    assert [run["run_id"] for run in (await client.backtests.list())["runs"]] == [run_id]
+
+
+async def test_task_tools_read_existing_failure_without_resubmission_and_gate_cancellation(tmp_path, monkeypatch):
+    config = make_test_config(tmp_path, {"compaction": {"auto_enabled": False}})
+    core = AsyncClient(root=config.root)
+    await core.settings.update_many({"backtest.python_executable": str(config.root / "missing-python")})
+    (config.workspace_dir / "study.py").write_text("def init(context): pass\n")
+    receipt = await core.backtests.submit("study.py", "2025-01-02", "2025-01-15")
+    run_id = receipt["run_id"]
+    failure = await core.backtests.wait(run_id, timeout=15)
+    assert failure["status"] == "FAILED"
+    model = ScriptedModel(
+        (
+            (function_call("get_core_status", {}, call_id="service"),),
+            (function_call("get_backtest", {"action": "list"}, call_id="list"),),
+            *(
+                (function_call("get_backtest", {"action": action, "run_id": run_id}, call_id=action),)
+                for action in ("status", "wait", "show")
+            ),
+            (function_call("cancel_backtest", {"run_id": run_id}, call_id="cancel"),),
+            (assistant_message("Checked."),),
+        )
+    )
+    install_host_models(monkeypatch, lambda _, role: (model if role == "main" else ScriptedModel(), ModelSettings()))
+    approvals, outputs = [], []
+
+    async def deny(request, _reason):
+        approvals.append(request.tool_name)
+        return False
+
+    async def capture(output, _seq):
+        if isinstance(output.event, ToolOutput):
+            outputs.append(output.event.output)
+
+    async with open_application_host(
+        config,
+        manual_approval_handler=deny,
+        callbacks=ApplicationCallbacks(handle_output=capture),
+        create_initial_session=False,
+        enable_activity=False,
+    ) as host:
+        session = await host.sessions.create()
+        await host.sessions.set_title(session, "Check saved study")
+        await host.runtime.start_run(session, "Check the saved study.", run_options()).task
+        model.assert_complete()
+    assert approvals == ["cancel_backtest"]
+    assert ast.literal_eval(outputs[0])["state"] == "running"
+    assert ast.literal_eval(outputs[1])["runs"] == [failure]
+    assert all(ast.literal_eval(text)["status"] == "FAILED" for text in outputs[2:5])
+    assert ast.literal_eval(outputs[4])["request"]["strategy_path"] == "study.py"
+    assert (await core.backtests.list())["runs"] == [failure]
