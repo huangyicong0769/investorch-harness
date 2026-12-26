@@ -21,6 +21,10 @@ from tests.support.runtime import run_options
 async def submit(root: Path) -> dict:
     set_tracing_disabled(True)
     config = load_config(root=root)
+    config.update_many(
+        {"backtest.default_initial_cash": 4321, "backtest.slippage": 0.002, "backtest.tax_multiplier": 0.2},
+        persist=False,
+    )
     arguments = {
         "strategy_path": "study.py",
         "start_date": "2025-01-02",

@@ -170,7 +170,7 @@ async def test_inspection_and_backtest_respect_approval_and_forward_the_result(t
         "end_date": "2025-01-10",
         "initial_cash": 100000,
         "benchmark": "000001.XSHG",
-        "parameters": {"stock_t1": False, "tax_multiplier": 0},
+        "parameters": {"stock_t1": False, "tax_multiplier": 0, "volume_limit": None},
     }
     inspection = {"symbols": [{"order_book_id": symbols[0], "exists": True}]}
     artifacts = {"run_id": "example", "result_dir": "research/example"}
@@ -195,7 +195,7 @@ async def test_inspection_and_backtest_respect_approval_and_forward_the_result(t
 
         async def run(self, **request):
             overrides = request.pop("parameters")
-            request["parameters"] = overrides.model_dump(exclude_none=True)
+            request["parameters"] = {name: getattr(overrides, name) for name in overrides.model_fields_set}
             calls.append(("run", self.root, request))
             if outcome == "failed":
                 error = BacktestDataError(f"Unavailable data for {config.secret_values()[0]}")
@@ -372,7 +372,11 @@ async def test_detached_study_survives_session_clear_and_client_exit(gated_study
     assert result["status"] == "FAILED"
     assert result["worker"]["pid"] not in (child.pid, receipt["pid"])
     saved = await client.backtests.show(run_id)
-    assert saved["request"]["runtime"]["tax_multiplier"] == 0
+    request = saved["request"]
+    assert request["submitted"]["initial_cash"] == request["initial_cash"] == 4321
+    assert request["submitted"]["parameters"] == {"tax_multiplier": 0, "slippage": 0.002}
+    assert request["runtime"]["tax_multiplier"] == 0
+    assert request["runtime"]["slippage"] == 0.002
     assert saved["status"] == "FAILED"
     assert "RQAlpha bundle" in saved["error"]["message"]
     assert [run["run_id"] for run in (await client.backtests.list())["runs"]] == [run_id]
