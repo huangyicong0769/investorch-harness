@@ -10,6 +10,7 @@ import subprocess
 import sys
 import sysconfig
 from contextlib import asynccontextmanager
+from copy import deepcopy
 from pathlib import Path
 from unittest.mock import ANY, patch
 
@@ -190,7 +191,7 @@ async def test_inspection_and_backtest_respect_approval_and_forward_the_result(t
 
         async def inspect(self, requested):
             calls.append(("inspect", self.root, requested))
-            return inspection
+            return deepcopy(inspection)
 
         async def run(self, **request):
             overrides = request.pop("parameters")
@@ -200,7 +201,7 @@ async def test_inspection_and_backtest_respect_approval_and_forward_the_result(t
                 error = BacktestDataError(f"Unavailable data for {config.secret_values()[0]}")
                 error.add_note("Backtest artifacts: " + json.dumps(artifacts))
                 raise error
-            return receipt
+            return deepcopy(receipt)
 
     monkeypatch.setattr(quant, "AsyncClient", Backtests)
     model = ScriptedModel(
@@ -237,7 +238,8 @@ async def test_inspection_and_backtest_respect_approval_and_forward_the_result(t
     if outcome != "denied":
         expected.append(("run", config.root, arguments))
     assert calls == expected
-    assert len(results) == 2 and ast.literal_eval(results[0]) == inspection
+    assert len(results) == 2
+    assert ast.literal_eval(results[0]) == inspection
     assert all(config.secret_values()[0] not in text for text in results)
     if outcome == "approved":
         assert ast.literal_eval(results[1]) == receipt
