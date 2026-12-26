@@ -135,17 +135,30 @@ async def test_corrupt_database_enters_recovery_without_initializing_other_state
     assert after == before
 
 
-@pytest.mark.parametrize("evidence", ["sessions", "portfolio", "journal", "registry", "legacy-sessions"])
-async def test_missing_existing_database_requires_recovery_without_writes(tmp_path: Path, evidence: str) -> None:
+@pytest.mark.parametrize(
+    ("evidence", "problem"),
+    [
+        ("sessions", "portfolio_schema"),
+        ("portfolio", "sessions"),
+        ("journal", "sessions"),
+        ("registry", "sessions"),
+        ("legacy-sessions", "core_config"),
+    ],
+)
+async def test_missing_existing_database_requires_recovery_without_writes(
+    tmp_path: Path, evidence: str, problem: str
+) -> None:
     from investorch_harness.diagnostics import doctor_checks
+    from investorch_harness.skills.registry import write_registry
     from investorch_harness.storage import init_session_metadata
 
     root = tmp_path / "root"
-    if evidence in {"sessions", "portfolio"}:
+    # Leave Core healthy when the journal or registry is the only evidence of a prior host.
+    if evidence != "legacy-sessions":
         core = init_core(root=root)
         if evidence == "sessions":
             core.portfolio_db.unlink()
-        else:
+        elif evidence == "portfolio":
             core.root_config_path.unlink()
     config = load_config(root=root)
     config.state_dir.mkdir(parents=True, exist_ok=True)
@@ -155,10 +168,10 @@ async def test_missing_existing_database_requires_recovery_without_writes(tmp_pa
         config.session_journal_dir.mkdir()
         (config.session_journal_dir / "existing-session.jsonl").write_text('{"type":"user_message"}\n')
     elif evidence == "registry":
-        (config.state_dir / "skills.json").write_text("{}")
+        write_registry(config.state_dir / "skills.json", {})
     before = {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}
     checks = {item["code"]: item for item in doctor_checks(root)}
-    assert any(check["status"] == "error" for check in checks.values())
+    assert checks[problem]["status"] == "error", checks[problem]
     app = create_web_app(root=root)
     async with (
         app.router.lifespan_context(app),
