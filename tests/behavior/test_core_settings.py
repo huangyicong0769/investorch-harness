@@ -210,18 +210,22 @@ def test_worker_settings_require_persistence_and_temporary_inputs_keep_false_and
     for key, value in (("python_executable", "/example/python"), ("max_workers", 1), ("max_pending", 0)):
         with pytest.raises(ConfigError, match="persist=true"):
             config.update(f"backtest.{key}", value, persist=False)
-    config.update_many(
-        {"backtest.stock_t1": False, "backtest.tax_multiplier": 0.2, "backtest.default_initial_cash": 4321},
-        persist=False,
-    )
+    settings = Client(root=tmp_path).settings
+    before = settings.snapshot()
+    temporary = {"backtest.stock_t1": False, "backtest.tax_multiplier": 0.2, "backtest.default_initial_cash": 4321}
+    config.update_many(temporary.copy(), persist=False)
     cash, params = config.backtest_inputs(None, BacktestOverrides(tax_multiplier=0))
     assert cash == 4321 and params.stock_t1 is False and params.tax_multiplier == 0
     assert params.stock_min_commission is None
     cash, params = config.backtest_inputs(1234, BacktestOverrides(stock_t1=True))
     assert cash == 1234
     assert params.stock_t1 is True and params.tax_multiplier == 0.2
-    assert Client(root=tmp_path).settings.snapshot()["backtest.stock_t1"] is True
-    config.reset(["backtest.stock_t1", "backtest.tax_multiplier", "backtest.default_initial_cash"])
+    after = settings.snapshot()
+    saved_before, saved_after = before.saved(), after.saved()
+    for key in temporary:
+        assert after[key] == before[key], key
+        assert saved_after[key] == saved_before[key], key
+    config.reset(list(temporary))
     assert config.backtest_inputs(None, None) == (None, None)
 
 
