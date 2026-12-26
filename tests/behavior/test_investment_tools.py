@@ -406,6 +406,7 @@ async def test_task_tools_read_existing_failure_without_resubmission_and_gate_ca
     run_id = receipt["run_id"]
     failure = await core.backtests.wait(run_id, timeout=15)
     assert failure["status"] == "FAILED"
+    assert failure["error"]["message"]
     # A real cancellation of a terminal task is indistinguishable from status in its receipt.
     with patch.object(AsyncBacktests, "cancel", autospec=True, side_effect=AsyncBacktests.cancel) as cancel:
         waited = await _review_and_request_cancellation(config, monkeypatch, failure, approve=False)
@@ -481,6 +482,7 @@ async def _review_and_request_cancellation(config, monkeypatch, study, *, approv
     assert ast.literal_eval(status) == study
     report = ast.literal_eval(shown)
     assert report["run_id"] == run_id and report["status"] == study["status"]
+    assert report["error"] == study["error"]
     assert report["request"]["strategy_path"] == "study.py"
     if approve:
         result = ast.literal_eval(cancellation[0])
