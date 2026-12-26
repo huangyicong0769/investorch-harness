@@ -9,6 +9,7 @@ import pytest
 
 from scripts.bundle_skills import (
     IMPORTED,
+    LOCK,
     MAPPINGS,
     OPERATIONS,
     digest,
@@ -119,10 +120,10 @@ def test_bound_host_loads_reviewed_workflows_and_registered_task_tools(tmp_path)
     config = make_test_config(tmp_path)
     skills = SkillOperations(config=config)
     tools = {tool.name for tool in create_agent(ScriptedModel(), ModelSettings(), config).tools}
-    assert len(skills.enabled_catalog()) == 6
-    assert skills.load("investorch-configuration")["version"] == "1.5.0"
-    assert skills.load("investorch-portfolio")["version"] == "1.4.0"
-    assert skills.load("rqalpha-strategy")["version"] == "1.4.0"
+    reviewed = json.loads(LOCK.read_text())["skills"]
+    assert sorted(entry["name"] for entry in skills.enabled_catalog()) == sorted(reviewed)
+    for name, metadata in reviewed.items():
+        assert skills.load(name)["version"] == metadata["version"], name
     guide = skills.inspect_content("rqalpha-strategy", OPERATIONS)["content"]
     for name in ("run_backtest", "get_backtest", "cancel_backtest", "get_core_status"):
         assert name in tools and f"`{name}`" in guide
