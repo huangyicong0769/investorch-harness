@@ -3,7 +3,14 @@
 from __future__ import annotations
 
 import ast
+import asyncio
 import json
+import socket
+import subprocess
+import sys
+import sysconfig
+from contextlib import asynccontextmanager
+from pathlib import Path
 
 import pytest
 from agents import ModelSettings
@@ -293,13 +300,41 @@ async def test_approved_position_transfer_uses_the_core_basis_and_preserves_its_
         assert (await ops.get_state(portfolio.id)).holdings[stock].total_cost == 3001
 
 
-async def test_detached_study_survives_session_clear_and_client_exit(tmp_path):
-    """Use a missing bundle to exercise a real Worker and saved failure without market data."""
-    import asyncio
-    import sys
+@pytest.fixture
+def gated_study(tmp_path):
+    """Hold the selected Worker interpreter at startup until its test connection closes."""
+    env = tmp_path / "worker"
+    subprocess.run(["uv", "venv", "--offline", "--no-project", "--python", sys.executable, env], check=True, timeout=20)
+    packages = Path(sysconfig.get_path("purelib", scheme="venv", vars={"base": str(env)}))
+    python = env / "bin/python"
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        listener.setblocking(False)
+        # Share the installed dependencies without touching the test runner's Python.
+        (packages / "sitecustomize.py").write_text(
+            "import site, socket\n"
+            f"site.addsitedir({sysconfig.get_path('purelib')!r})\n"
+            f"with socket.create_connection({listener.getsockname()!r}, timeout=15) as gate:\n"
+            "    gate.recv(1)\n"
+        )
+        config = make_test_config(
+            tmp_path, {"compaction": {"auto_enabled": False}, "backtest": {"python_executable": str(python)}}
+        )
+        (config.workspace_dir / "study.py").write_text("def init(context): pass\n")
+        yield config, listener
 
-    config = make_test_config(tmp_path, {"compaction": {"auto_enabled": False}})
-    (config.workspace_dir / "study.py").write_text("def init(context): pass\n")
+
+@asynccontextmanager
+async def _hold_worker(listener):
+    connection, _ = await asyncio.wait_for(asyncio.get_running_loop().sock_accept(listener), timeout=15)
+    with connection:
+        yield
+
+
+async def test_detached_study_survives_session_clear_and_client_exit(gated_study):
+    """A detached run outlives the client and reaches its missing-bundle failure only after release."""
+    config, listener = gated_study
     client = AsyncClient(root=config.root)
     assert (await client.service.status())["state"] == "stopped"
     child = await asyncio.create_subprocess_exec(
@@ -310,19 +345,29 @@ async def test_detached_study_survives_session_clear_and_client_exit(tmp_path):
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-    stdout, stderr = await asyncio.wait_for(child.communicate(), timeout=60)
+    try:
+        stdout, stderr = await asyncio.wait_for(child.communicate(), timeout=60)
+    finally:
+        if child.returncode is None:
+            child.kill()
+            await asyncio.wait_for(child.wait(), timeout=10)
     assert child.returncode == 0, stderr.decode()
     receipt = json.loads(stdout)
     assert receipt["approvals"] == ["run_backtest"]
     assert receipt["status"] in {"QUEUED", "RUNNING"}
-    assert (await client.service.status())["service"]["pid"] == receipt["pid"]
     run_id = receipt["run_id"]
+    async with _hold_worker(listener):
+        assert (await client.service.status())["service"]["pid"] == receipt["pid"]
+        live = await client.backtests.status(run_id)
+        assert live["run_id"] == run_id
+        assert live["status"] == "RUNNING"
     result = await client.backtests.wait(run_id, timeout=60)
     assert result["status"] == "FAILED"
     assert result["worker"]["pid"] not in (child.pid, receipt["pid"])
     saved = await client.backtests.show(run_id)
     assert saved["request"]["runtime"]["tax_multiplier"] == 0
-    assert saved["status"] == "FAILED" and saved["error"]
+    assert saved["status"] == "FAILED"
+    assert "RQAlpha bundle" in saved["error"]["message"]
     assert [run["run_id"] for run in (await client.backtests.list())["runs"]] == [run_id]
 
 
