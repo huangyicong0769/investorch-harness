@@ -20,6 +20,8 @@ A ZIP is unencrypted. Workspace files, Journal text, embedded images and user-cr
 
 ## Create and inspect
 
+After closing clients, inspect the queue with `investorch service status --root "$ROOT" --json`. For a running service, coordinate downtime and run `investorch service stop --wait --root "$ROOT"` to drain accepted work. If already stopped, proceed directly to backup. Business queries can start the service again. Forced shutdown cancels tasks and requires explicit authorization. A running service blocks full backup. Archives exclude service endpoints, tokens and service logs.
+
 Set `ROOT` to the absolute instance directory. Set `OUT` to a private, existing directory outside it. Choose a new filename every time. An older root needs [explicit adoption](Upgrade.md) before a new-format backup.
 
 ```bash

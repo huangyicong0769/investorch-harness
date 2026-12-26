@@ -7,7 +7,7 @@ Install the dependencies declared in `pyproject.toml`. For an unpublished compat
 ```bash
 uv sync --dev
 uv run --locked python scripts/bundle_skills.py --check
-uv run --locked python scripts/check_release.py --tag v0.1.1
+uv run --locked python scripts/check_release.py --tag v0.2.0
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked pytest
@@ -40,6 +40,8 @@ uv run --no-project --python 3.12 python scripts/smoke_distributions.py --python
 uv run --no-project --python 3.12 python scripts/smoke_distributions.py --python 3.13
 uv run --no-project --python 3.12 python scripts/smoke_distributions.py --python 3.14
 ```
+
+To exercise a specific unpublished Core wheel, append `--core-wheel "$CORE_WHEEL"` to each smoke command. The script records its SHA-256 and installs that exact wheel alongside each Harness format.
 
 The smoke script compares the client runtime files, checks the client entry point and starts production Web Setup without inference in independent installations. It writes `dist/SHA256SUMS`. On macOS, exercise native terminal clients with `uv run --locked python scripts/qualify_release_runtime.py --evidence-dir "$PRIVATE_EVIDENCE"`. Keep terminal captures and instance files private.
 

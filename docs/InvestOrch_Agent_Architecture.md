@@ -8,7 +8,7 @@ This document describes the current source architecture. Future product directio
 
 ## Package boundary
 
-`investorch-agent` and `python -m investorch_harness` start this client. `ApplicationHost` calls `investorch.api.open_core` for a single existing instance. SDK names, schemas, approvals and Session notifications stay in Harness. `investorch.contracts.portfolio` handles input conversion and receipts. Web reads and Agent operations access the same public Portfolio service. Core owns transactions, Ledger replay and schema upgrades. Session deletion changes only host state.
+`investorch-agent` and `python -m investorch_harness` start this client. `ApplicationHost` calls `investorch.api.AsyncClient` for a single existing instance. SDK names, schemas, approvals and Session notifications stay in Harness. `investorch.contracts.portfolio` handles input conversion and receipts. Web reads and Agent operations access the same public Portfolio service. Core owns transactions, Ledger replay and schema upgrades. Session deletion changes only host state.
 
 Three investment workflows come from a pinned release archive. The build supplies host operation guides so approved SDK calls remain the execution path. Skill creation, installation and host configuration remain local.
 
@@ -31,7 +31,7 @@ Three investment workflows come from a pinned release archive. The build supplie
                 /             \
           built-in Tools       MCP servers
                 |
-       workspace / RQAlpha / local state
+       Workspace / host state / AsyncClient → Core Service → Worker
 ```
 
 The plain console reaches the same application host as a sequential diagnostic interface.
@@ -115,9 +115,9 @@ The Main Agent currently receives:
 - Session input submission: `send_message` (sender approval required);
 - configuration: `get_config`, `update_config`;
 - MCP registry: `list_mcp_servers`, `configure_mcp_server`, `remove_mcp_server`;
-- backtesting: `run_backtest`, and `inspect_rqalpha_data` when the native bundle is selected.
+- backtest tools include `get_core_status`, `run_backtest`, `get_backtest`, `cancel_backtest` and `inspect_rqalpha_data` when the native bundle is selected.
 
-Tool implementation uses Agents SDK Tool definitions directly. Portfolio tools delegate to PortfolioOperations; Skill tools delegate to SkillOperations; Session read tools delegate to stateless Application queries in `session_queries.py`. These adapters do not write persistence directly.
+Tool implementation uses Agents SDK Tool definitions directly. Portfolio tools delegate to AsyncPortfolios; Skill tools delegate to SkillOperations; Session read tools delegate to stateless Application queries in `session_queries.py`. These adapters do not write persistence directly.
 
 Workspace-changing and execution capabilities enforce workspace boundaries and approval policy. Tool failures surface as explicit exceptions.
 
@@ -201,13 +201,13 @@ Current approval protects configured consequential Tools, including arbitrary wo
 
 `ExecutionState` is application-global. It contains the shared workspace sandbox and managed background jobs. A job may outlive the Run that created it and retains owner Session/Run attribution. Session selection and Run completion do not stop jobs.
 
-All Sessions share the same workspace. Concurrent Runs can therefore target the same file; 0.1.0 has no per-Session workspace or filesystem lock.
+All Sessions share the same workspace. Concurrent Runs can therefore target the same file; Harness has no per-Session workspace or filesystem lock.
 
 ## Backtesting
 
-After SDK approval, `run_backtest` delegates to Core. Core validates a Workspace-relative RQAlpha strategy, captures one immutable configuration snapshot, executes a daily stock backtest, and writes reproducibility metadata plus analyser artifacts under the configured Workspace directory.
+After approval, `run_backtest` submits a task to the local Core Service via `AsyncClient`. With `detach=true` the caller receives the run ID immediately. Otherwise the tool waits for the same task. Each run uses a new Worker. Core captures entry source, parameters and interpreter selection at submission. External configuration, data and imported modules remain live. Use `get_backtest` for status, waiting and saved results. Explicit `cancel_backtest` calls require approval. Clearing a Session and closing Harness both leave the shared service and accepted work intact.
 
-AppConfig supplies execution defaults. The typed `parameters` argument overrides T+1, dividend and tax handling, price validation, matching, trading limits, slippage and transaction costs for one invocation. Null or omitted fields inherit defaults; explicit false and zero override them. The tool resolves one immutable effective parameter set without updating AppConfig, returns it as `runtime`, and records the same values in `request.json.runtime`. Initial cash and benchmark remain separate arguments. Source selection, paths and inspection limits remain application configuration; source selection also governs startup capabilities. Single-run assumptions use tool parameters; changing future application defaults uses the configuration workflow.
+Core Service supplies execution defaults. The typed `parameters` argument overrides T+1, dividend and tax handling, price validation, matching, trading limits, slippage and transaction costs for one invocation. Null or omitted fields inherit defaults; explicit false and zero override them. Core resolves one immutable effective parameter set without updating AppConfig, returns it as `runtime`, and records the same values in `request.json.runtime`. Initial cash and benchmark remain separate arguments. Source selection, paths and inspection limits remain application configuration; source selection also governs startup capabilities. Single-run assumptions use tool parameters; changing future application defaults uses the configuration workflow.
 
 The default data path is a native RQAlpha bundle. When `backtest.use_cnequity=true` and the optional dependency is installed, RQAlpha loads `investorch.backtest.rqalpha_mod` by configuration string and overlays CNEquity daily bars and adjustment factors while retaining RQAlpha market semantics.
 

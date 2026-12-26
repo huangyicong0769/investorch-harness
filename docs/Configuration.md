@@ -6,7 +6,9 @@
 
 The default root is `~/.investorch`. Core's `core.toml` owns `paths.workspace`, `paths.state`, `backtest.*`, `portfolio_tools.*` and `cnequity.config_path`. Stop writers and verify an offline backup before moving directories. The model examples below belong in `investorch.toml` alongside host-only credentials, approvals and `cnequity.mcp_cache_tools_list`. External MCP entries use `mcp.toml`. After adoption, residual business fields in the old file cannot override Core.
 
-Settings shows both owners. With changes in both, save each separately. A request spanning both files is rejected before writing. External hot Core changes appear on the next operation snapshot. Fields marked pending restart retain their active values. `get_config` reads the running view. `persist=false` applies only to the current host. For an individual experiment use `run_backtest.parameters`.
+Settings shows the saved values of both owners. Save each separately. `get_config` reads effective values from the selected instance and includes local overrides. Other clients' hot updates appear on the next configuration read. After manually editing `core.toml`, run `investorch config reload --root "$ROOT"` and review pending restarts. Restart Core and reopen Harness together for data-source changes.
+
+Use `persist=false` for local overrides of ledger page limits, initial cash and simulation controls. Explicit arguments to `run_backtest` take precedence over local overrides. Queue, Worker interpreter, artifact and inspection settings are shared and require persistence. `backtest.python_executable` selects an operator-prepared interpreter for future submissions. Its environment must contain the same Core version, RQAlpha 6.4.2 and the strategy dependencies. Reset this field to inherit the service interpreter. Verify actual Worker details in the task receipt.
 
 ## Two configuration layers
 

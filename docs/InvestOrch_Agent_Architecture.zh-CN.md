@@ -8,7 +8,7 @@
 
 ## 拆分后的接口
 
-`investorch-agent` 和 `python -m investorch_harness` 启动客户端。`ApplicationHost` 调用 `investorch.api.open_core` 绑定唯一实例。组合工具保留 SDK 工具名、参数、审批及关联通知，`investorch.contracts.portfolio` 负责输入转换和回执。Web 读取和 Agent 工具使用同一份公开组合服务。组合数据的事务、账本回放和 schema 升级由 Core 负责。删除会话只修改宿主状态。
+`investorch-agent` 和 `python -m investorch_harness` 启动客户端。`ApplicationHost` 调用 `investorch.api.AsyncClient` 绑定唯一实例。组合工具保留 SDK 工具名、参数、审批及关联通知，`investorch.contracts.portfolio` 负责输入转换和回执。Web 读取和 Agent 工具使用同一份公开组合服务。组合数据的事务、账本回放和 schema 升级由 Core 负责。删除会话只修改宿主状态。
 
 三项投资工作流来自固定版本的独立归档，构建时替换平台操作示例，审批仍通过原 SDK。技能创建、安装和宿主配置留在本仓。
 
@@ -31,7 +31,7 @@
                 /             \
           内置 Tools           MCP servers
                 |
-       Workspace / RQAlpha / 本地状态
+       Workspace / 宿主状态 / AsyncClient → Core Service → Worker
 ```
 
 plain console 以顺序执行的诊断界面连接同一个 Application Host。
@@ -109,9 +109,9 @@ Main Agent 当前获得：
 - Session 输入提交：`send_message`（需要发送方审批）；
 - 配置：`get_config`、`update_config`；
 - MCP registry：`list_mcp_servers`、`configure_mcp_server`、`remove_mcp_server`；
-- 回测：`run_backtest`，以及选择原生 bundle 时的 `inspect_rqalpha_data`。
+- 回测工具包括 `get_core_status`、`run_backtest`、`get_backtest`、`cancel_backtest`，以及选择原生 bundle 时的 `inspect_rqalpha_data`。
 
-Tool 直接使用 Agents SDK Tool definitions。Portfolio Tool 委托 PortfolioOperations，Skill Tool 委托 SkillOperations，Session 只读 Tool 委托 `session_queries.py` 中的无状态 Application 查询函数；adapter 不直接写入持久化状态。
+Tool 直接使用 Agents SDK Tool definitions。Portfolio Tool 委托 AsyncPortfolios，Skill Tool 委托 SkillOperations，Session 只读 Tool 委托 `session_queries.py` 中的无状态 Application 查询函数；adapter 不直接写入持久化状态。
 
 会修改 Workspace 或执行代码的能力强制实施 Workspace 边界与审批策略。Tool failure 以明确异常返回。
 
@@ -195,13 +195,13 @@ Delete 与 Clear 共用受保护的递归 Spawn 删除、全节点 Runtime reser
 
 `ExecutionState` 是 Application 全局状态，包含共享 Workspace sandbox 与受管后台 job。Job 可以比创建它的 Run 存活更久，并保留 owner Session/Run 归属。Session selection 与 Run completion 不会停止 job。
 
-所有 Session 共享一个 Workspace，因此并发 Run 可能操作同一路径；0.1.0 没有 per-Session Workspace 或 filesystem lock。
+所有 Session 共享一个 Workspace，因此并发 Run 可能操作同一路径；当前没有 per-Session Workspace 或 filesystem lock。
 
 ## 回测
 
-`run_backtest` 获得 SDK 审批后转交 Core，Core 验证 Workspace 相对 RQAlpha 策略，捕获一份不可变配置快照，执行日频股票回测，并在配置的 Workspace 目录中写入可复现元数据和 analyser artifacts。
+`run_backtest` 获得审批后通过 `AsyncClient` 向本地 Core 服务提交任务。`detach=true` 立即返回任务标识，默认等待原任务结果。每次任务独占一个 Worker。提交时保存入口、已解析的参数和解释器选择，行情、外部配置和相邻模块在执行时读取。`get_backtest` 用于查询、等待和查回。`cancel_backtest` 单独审批。清空 Session 和退出 Harness 均保留共享服务和已提交的任务。
 
-AppConfig 提供执行默认值。类型化 `parameters` 参数可为单次调用覆盖 T+1、分红与税费、价格校验、撮合、交易限制、滑点和交易成本。null 或省略字段继承默认值，明确的 false 和零按覆盖值生效。Tool 解析出一份不可变的有效参数，不修改 AppConfig；返回的 `runtime` 与 `request.json.runtime` 记录同一组值。初始资金与基准仍是独立参数。数据源选择、路径和检查数量限制保留在应用配置中，其中数据源选择也决定启动时的能力组合。单次研究假设通过 Tool 参数表达，修改后续默认值才进入配置流程。
+Core 服务提供执行默认值。类型化 `parameters` 参数可为单次调用覆盖 T+1、分红与税费、价格校验、撮合、交易限制、滑点和交易成本。null 或省略字段继承默认值，明确的 false 和零按覆盖值生效。Core 解析出一份不可变的有效参数，不修改 AppConfig；返回的 `runtime` 与 `request.json.runtime` 记录同一组值。初始资金与基准仍是独立参数。数据源选择、路径和检查数量限制保留在应用配置中，其中数据源选择也决定启动时的能力组合。单次研究假设通过 Tool 参数表达，修改后续默认值才进入配置流程。
 
 默认数据路径是原生 RQAlpha bundle。当 `backtest.use_cnequity=true` 且已安装可选依赖时，RQAlpha 通过配置字符串加载 `investorch.backtest.rqalpha_mod`，以 CNEquity 日线和复权因子覆盖数据，同时保留 RQAlpha market semantics。
 

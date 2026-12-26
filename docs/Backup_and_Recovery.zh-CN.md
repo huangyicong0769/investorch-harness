@@ -20,6 +20,8 @@ ZIP 没有加密。默认脱敏针对已知配置凭据，工作文件、Journal
 
 ## 创建和校验
 
+关闭客户端后，用 `investorch service status --root "$ROOT" --json` 查询队列。若服务在运行，协调停服并执行 `investorch service stop --wait --root "$ROOT"`，等待已有任务完成。已停服时直接备份，避免业务查询自动拉起服务。强制停止会取消任务，须有明确授权。Core 运行期间会拒绝完整备份。归档不含服务端点、令牌或服务日志。
+
 `ROOT` 为实例绝对路径。`OUT` 需在实例以外、预先建好并限制访问。每次选择新的输出文件名。旧实例需先完成[显式接管](Upgrade.zh-CN.md)。
 
 ```bash
