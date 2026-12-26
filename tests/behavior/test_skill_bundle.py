@@ -1,5 +1,6 @@
 """Check the host adapter with small, independently generated input archives."""
 
+import hashlib
 import json
 import stat
 from pathlib import Path
@@ -122,11 +123,15 @@ def test_bound_host_loads_reviewed_workflows_and_registered_task_tools(tmp_path)
     tools = {tool.name for tool in create_agent(ScriptedModel(), ModelSettings(), config).tools}
     reviewed = json.loads(LOCK.read_text())["skills"]
     assert sorted(entry["name"] for entry in skills.enabled_catalog()) == sorted(reviewed)
+    loaded = {name: skills.load(name) for name in reviewed}
     for name, metadata in reviewed.items():
-        assert skills.load(name)["version"] == metadata["version"], name
+        skill = loaded[name]
+        assert skill["version"] == metadata["version"], name
+        assert hashlib.sha256(skill["content"].encode()).hexdigest() == metadata["files"]["SKILL.md"], name
+        assert sorted(skill["resources"]) == sorted(metadata["files"].keys() - {"SKILL.md"}), name
     guide = skills.inspect_content("rqalpha-strategy", OPERATIONS)["content"]
     for name in ("run_backtest", "get_backtest", "cancel_backtest", "get_core_status"):
         assert name in tools and f"`{name}`" in guide
     assert "detach=true" in guide and "run_id" in guide
-    assert "backtest show" not in skills.load("rqalpha-strategy")["content"]
-    assert "get_core_status" not in skills.load("qmt-strategy")["content"]
+    assert "backtest show" not in loaded["rqalpha-strategy"]["content"]
+    assert "get_core_status" not in loaded["qmt-strategy"]["content"]
