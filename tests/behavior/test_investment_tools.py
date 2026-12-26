@@ -425,15 +425,22 @@ async def test_task_tools_time_out_on_active_study_and_only_cancel_with_approval
 ):
     config, listener = gated_study
     core = AsyncClient(root=config.root)
+    await core.settings.update_many({"backtest.max_workers": 1})
     run_id = (await core.backtests.submit("study.py", "2025-01-02", "2025-01-15"))["run_id"]
     async with _hold_worker(listener):
+        # The most recent run is a different study. Only the requested one is still running.
+        newer = await core.backtests.submit("study.py", "2025-01-06", "2025-01-10")
+        assert newer["status"] == "QUEUED"
+        cancelled = await core.backtests.cancel(newer["run_id"])
+        assert cancelled["status"] == "CANCELLED"
         live = await core.backtests.status(run_id)
         assert live["status"] == "RUNNING"
         waited = await _review_and_request_cancellation(config, monkeypatch, live, approve=approve)
         assert "WAIT_TIMEOUT" in waited and run_id in waited
         after = await core.backtests.status(run_id)
         assert after["status"] == expected
-        assert (await core.backtests.list())["runs"] == [after]
+        runs = (await core.backtests.list())["runs"]
+        assert len(runs) == 2 and after in runs and cancelled in runs
 
 
 async def _review_and_request_cancellation(config, monkeypatch, study, *, approve):
@@ -441,6 +448,8 @@ async def _review_and_request_cancellation(config, monkeypatch, study, *, approv
     core = AsyncClient(root=config.root)
     before = await core.service.status()
     assert before["state"] == "running"
+    expected_listing = await core.backtests.list()
+    assert study in expected_listing["runs"]
     timeout = 0.1
     model = ScriptedModel(
         (
@@ -482,7 +491,7 @@ async def _review_and_request_cancellation(config, monkeypatch, study, *, approv
     service, listing, status, waited, shown, *cancellation = outputs
     assert ast.literal_eval(service) == before
     assert (await core.service.status())["service"] == before["service"]
-    assert ast.literal_eval(listing)["runs"] == [study]
+    assert ast.literal_eval(listing) == expected_listing
     assert ast.literal_eval(status) == study
     report = ast.literal_eval(shown)
     assert report["run_id"] == run_id and report["status"] == study["status"]
