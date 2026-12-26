@@ -11,24 +11,55 @@ import tarfile
 import tempfile
 import tomllib
 import zipfile
+from collections import Counter
+from email.parser import BytesHeaderParser
+from email.policy import default
 from pathlib import Path
+
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def metadata_dependencies(content: bytes) -> Counter[Requirement]:
+    headers = BytesHeaderParser(policy=default).parsebytes(content)
+    return Counter(Requirement(str(value)) for value in headers.get_all("Requires-Dist", []))
+
+
+def verify_dependencies(kind: str, actual: Counter[Requirement], expected: Counter[Requirement]) -> None:
+    if actual != expected:
+        missing = sorted(map(str, (expected - actual).elements()))
+        unexpected = sorted(map(str, (actual - expected).elements()))
+        raise ValueError(f"{kind} dependencies differ from pyproject.toml: missing {missing}, unexpected {unexpected}")
+
+
 def verify_layout(dist: Path) -> tuple[Path, Path]:
-    """Compare all runtime files between the wheel and sdist before installation."""
-    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
-    package = f"investorch_harness-{version}"
+    """Check dependencies and compare all runtime files before installation."""
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    expected = Counter(Requirement(item) for item in project["dependencies"])
+    names = {canonicalize_name(req.name) for req in expected}
+    if "investorch" not in names:
+        raise ValueError("Harness must declare a Core dependency")
+    if any(name.startswith(("rqalpha", "cnequity")) for name in names) or any(req.url for req in expected):
+        raise ValueError("Harness must not depend on engines or direct URLs")
+
+    package = f"investorch_harness-{project['version']}"
     wheel = dist / f"{package}-py3-none-any.whl"
     source = dist / f"{package}.tar.gz"
     prefix = f"{package}/src/"
     with zipfile.ZipFile(wheel) as binary, tarfile.open(source, "r:gz") as archive:
+        metadata = f"{package}.dist-info/METADATA"
+        if binary.namelist().count(metadata) != 1:
+            raise ValueError("Expected one wheel METADATA file")
+        verify_dependencies("wheel METADATA", metadata_dependencies(binary.read(metadata)), expected)
         wheel_files = {
             entry.filename: binary.read(entry)
             for entry in binary.infolist()
             if not entry.is_dir() and entry.filename.startswith("investorch_harness/")
         }
+        metadata_names = {"PKG-INFO", "pyproject.toml"}
+        source_metadata = {}
         source_files = {}
         for entry in archive:
             if entry.isdir():
@@ -38,9 +69,11 @@ def verify_layout(dist: Path) -> tuple[Path, Path]:
             relative = entry.name.removeprefix(f"{package}/")
             if relative.startswith("src/investorch_harness/"):
                 source_files[entry.name.removeprefix(prefix)] = archive.extractfile(entry).read()
+            elif relative in metadata_names:
+                if relative in source_metadata:
+                    raise ValueError(f"Duplicate sdist {relative}")
+                source_metadata[relative] = archive.extractfile(entry).read()
             elif relative not in {
-                "PKG-INFO",
-                "pyproject.toml",
                 "pyproject.toml.orig",
                 "LICENSE",
                 "NOTICE",
@@ -48,6 +81,11 @@ def verify_layout(dist: Path) -> tuple[Path, Path]:
                 "THIRD_PARTY_NOTICES.md",
             }:
                 raise ValueError(f"Unexpected source distribution entry {relative}")
+        if source_metadata.keys() != metadata_names:
+            raise ValueError("Expected both sdist PKG-INFO and pyproject.toml")
+        verify_dependencies("sdist PKG-INFO", metadata_dependencies(source_metadata["PKG-INFO"]), expected)
+        build = tomllib.loads(source_metadata["pyproject.toml"].decode())["project"]
+        verify_dependencies("sdist build", Counter(Requirement(item) for item in build["dependencies"]), expected)
         if not wheel_files or wheel_files != source_files:
             raise ValueError("The wheel and sdist have different runtime files")
         for filename in wheel_files:

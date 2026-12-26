@@ -76,7 +76,7 @@ uv run --locked ruff check .
 uv run --locked pytest
 uv run --locked python scripts/qualify_management_storage.py
 uv build --no-sources
-uv run --no-project --python 3.12 python scripts/smoke_distributions.py
+uv run --no-project --with packaging --python 3.12 python scripts/smoke_distributions.py
 ```
 
 前端按 `frontend/.node-version` 指定版本运行。在 `frontend/` 中依次执行 `npm ci`、`npm run typecheck`、`npm run lint`、`npm run build` 和 `npm run licenses:check`。提交生成的 `src/investorch_harness/web/static/`。

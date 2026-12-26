@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import socket
 import subprocess
@@ -128,7 +127,6 @@ def main() -> None:
         entry.name: entry.value for entry in package_distribution.entry_points if entry.group == "console_scripts"
     } == {"investorch-agent": "investorch_harness.cli:entrypoint"}
     requires = package_distribution.requires or []
-    assert any(re.fullmatch(r"investorch(?:>=0\.5\.0,<0\.6|<0\.6,>=0\.5\.0)", requirement) for requirement in requires)
     assert not any(req.lower().startswith(("rqalpha", "cnequity")) or "@" in req for req in requires)
     for obsolete in ("portfolio", "backtest", "application/portfolios.py", "portfolio_presentation.py"):
         assert not (installed_package / obsolete).exists()

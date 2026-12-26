@@ -36,9 +36,9 @@ Use the Node version in `frontend/.node-version`. Build from a clean checkout wi
 (cd frontend && npm ci && npm run typecheck && npm run lint && npm run build && npm run licenses:check)
 git diff --exit-code -- src/investorch_harness/web/static
 uv build --no-sources
-uv run --no-project --python 3.12 python scripts/smoke_distributions.py --python 3.12
-uv run --no-project --python 3.12 python scripts/smoke_distributions.py --python 3.13
-uv run --no-project --python 3.12 python scripts/smoke_distributions.py --python 3.14
+uv run --no-project --with packaging --python 3.12 python scripts/smoke_distributions.py --python 3.12
+uv run --no-project --with packaging --python 3.12 python scripts/smoke_distributions.py --python 3.13
+uv run --no-project --with packaging --python 3.12 python scripts/smoke_distributions.py --python 3.14
 ```
 
 To exercise a specific unpublished Core wheel, append `--core-wheel "$CORE_WHEEL"` to each smoke command. The script records its SHA-256 and installs that exact wheel alongside each Harness format.

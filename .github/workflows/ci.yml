@@ -112,7 +112,7 @@ jobs:
       - name: Build distributions
         run: uv build --no-sources
       - name: Smoke test wheel and source distribution
-        run: uv run --no-project --python '${{ matrix.python }}' python scripts/smoke_distributions.py --python '${{ matrix.python }}'
+        run: uv run --no-project --with packaging --python '${{ matrix.python }}' python scripts/smoke_distributions.py --python '${{ matrix.python }}'
 
   gate:
     name: CI / Gate

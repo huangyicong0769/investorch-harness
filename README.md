@@ -76,7 +76,7 @@ uv run --locked ruff check .
 uv run --locked pytest
 uv run --locked python scripts/qualify_management_storage.py
 uv build --no-sources
-uv run --no-project --python 3.12 python scripts/smoke_distributions.py
+uv run --no-project --with packaging --python 3.12 python scripts/smoke_distributions.py
 ```
 
 For Web changes use `frontend/.node-version` and run `npm ci`, `npm run typecheck`, `npm run lint`, `npm run build` and `npm run licenses:check` from `frontend/`. Commit the generated client under `src/investorch_harness/web/static/`.
