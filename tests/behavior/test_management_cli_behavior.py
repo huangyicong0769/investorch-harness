@@ -56,7 +56,9 @@ def test_backup_cli_creates_and_verifies_without_touching_default_home(tmp_path)
     client.settings.snapshot()
     blocked = run_cli(tmp_path, "backup", "create", "--root", str(root), "--output", str(output))
     assert blocked.returncode != 0 and "Traceback" not in blocked.stderr
-    assert "Backup failed: Instance in use" in blocked.stderr and "stop the service" in blocked.stderr
+    # The unconditional offline warning also says "stop". Check the failure itself.
+    reason = next((line for line in blocked.stderr.casefold().splitlines() if line.startswith("backup failed:")), "")
+    assert "instance" in reason and "in use" in reason and "stop " in reason, blocked.stderr
     assert not output.exists() and client.service.status()["state"] == "running"
     client.service.stop()
     created = run_cli(tmp_path, "backup", "create", "--root", str(root), "--output", str(output))
