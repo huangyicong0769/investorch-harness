@@ -1,6 +1,14 @@
 # Backtest tools in InvestOrch Harness
 
-Use `get_config`, `explore`, `edit`, `inspect_rqalpha_data` and `run_backtest` as available. Route edits and execution through the configured approval policy. Never use Shell to bypass a missing capability, a rejection or an unavailable data source.
+Use the registered Harness tools for the selected instance. Route edits and execution through the configured approval policy. Never use Shell to bypass a missing capability, a rejection or an unavailable data source.
+
+## Check the service and follow a task
+
+Call `get_core_status` to inspect the client, service and queue. A service started in another Shell can outlive that Shell. Confirm the Root, interpreter and versions. Check `backtest.python_executable` with `get_config`. Use an operator-prepared environment with matching Core, RQAlpha and research dependencies. Report a missing or incompatible environment. Changing the interpreter through `update_config` requires authorization and `persist=true`. Compare the next task's `worker` details with the intended environment.
+
+For a long simulation set `detach=true` on the approved `run_backtest` call. Save the Root and `run_id`. To resume from another Session, call `get_backtest` with that ID and action `status`, `wait` or `show`. Use action `list` with a null ID to recover a lost submission receipt. Avoid submitting a duplicate. A wait timeout, Session clear or client exit leaves the task running. Only call `cancel_backtest` for a specific authorized run. Inspect the returned status because it may already have finished.
+
+`QUEUED` and `RUNNING` are active. For `SUCCEEDED` inspect the saved result with `show`. For `FAILED`, `CANCELLED` or `INTERRUPTED` inspect the status and any available artifacts. Report uncertainty after an interruption and obtain authorization before rerunning. Keep ordinary report reviews read-only.
 
 ## Inspect the input
 
@@ -15,7 +23,7 @@ Use `explore(operation="read")` on `skills/rqalpha-strategy/assets/momentum20.py
 Submit the following arguments to `run_backtest` for the first study.
 
 ```json
-{"strategy_path":"momentum-example/momentum20.py","start_date":"2025-01-01","end_date":"2025-12-31","initial_cash":100000,"benchmark":"000300.XSHG","parameters":null}
+{"strategy_path":"momentum-example/momentum20.py","start_date":"2025-01-01","end_date":"2025-12-31","initial_cash":100000,"benchmark":"000300.XSHG","parameters":null,"detach":false}
 ```
 
 Compare the request in `runtime` with `engine_runtime.config`, `modules`, `stock_cost` and `etf_cost` as described in the [engine checks](runtime.md#engine-checks). Use approved tools to investigate configuration and extension differences. Report inaccessible settings. Inspect `run_id`, `summary`, `diagnostics` and `artifacts`. Use `explore` to read the saved request, strategy, logs and result files by the returned Workspace-relative paths. If the preview was truncated, read the relevant dates in the full execution log. Check holdings and fills using the [example](examples.md). With approval for the comparison, repeat using only the path change to `momentum-example/momentum60.py`. Keep each run ID separate.

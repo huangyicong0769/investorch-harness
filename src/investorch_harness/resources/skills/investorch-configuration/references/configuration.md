@@ -20,15 +20,16 @@ The effective view combines Python schema defaults, saved settings and hot proce
 | lifecycle | keys | behavior |
 | --- | --- | --- |
 | immutable | `paths.root` | Cannot be changed through runtime configuration. |
-| offline | `paths.workspace`, `paths.state` | Stop clients, back up and move the data before changing these Core paths. |
-| restart-required | `models.*`, `agents.*`, `secrets.*`, `permission.*`, `tui.*`, most `web.*`, `images.*`, `logging.*`, `mcp.*`, `cnequity.*`, `backtest.use_cnequity`, `backtest.rqalpha_bundle_dir`, `observability.sdk_tracing_enabled` | `persist=false` is rejected. `persist=true` writes the next-start value but does not change the current runtime; restart InvestOrch Agent to apply it. |
-| hot | `runtime.*`, `activity.*`, `compaction.*`, `web.theme_mode`, execution/explore/calculate limits, `backtest.artifact_dir`, and backtest execution policy | Validated and applied to the current `AppConfig`; persistence is optional. The next applicable operation uses the new value. |
+| offline | `paths.workspace`, `paths.state` | Stop clients and Core Service, back up and move the data before changing these Core paths. |
+| restart-required | `models.*`, `agents.*`, `secrets.*`, `permission.*`, `tui.*`, most `web.*`, `images.*`, `logging.*`, `mcp.*`, `cnequity.*`, `backtest.use_cnequity`, `backtest.rqalpha_bundle_dir`, `observability.sdk_tracing_enabled` | `persist=false` is rejected. `persist=true` writes the next-start value but does not change the current runtime; restart the owning process to apply it. |
+| hot | Host limits, `web.theme_mode`, ledger page limits, simulation controls and initial cash | Apply to future operations. A temporary override stays in this Harness process. |
+| hot, shared | Worker interpreter, queue limits, inspection limits, artifact path and log preview limit | Require `persist=true`. Use the shared Core settings API through the approved tool. |
 
 ChatGPT OAuth authorization records under `secrets.<credential>` are managed by the Host auth service; `auth.chatgpt_host_id` identifies this installation. Login, logout and refresh take effect without restart; Agents cannot edit those records.
 
 `get_config` reports the value currently used by this process. A persisted restart-required update therefore continues to report the old value until the application is restarted.
 
-`backtest.use_cnequity` controls the RQAlpha backtest overlay, the Agent's RQAlpha bundle inspection Tool surface, and whether the built-in CNEquity MCP server is started. Restarting applies all three changes together.
+`backtest.use_cnequity` controls the RQAlpha backtest overlay, the Agent's RQAlpha bundle inspection Tool surface, and whether the built-in CNEquity MCP server is started. Coordinate a Core restart and a Harness restart to apply all three changes.
 
 Backtest execution policy in AppConfig supplies defaults. For a single run or comparison, pass execution assumptions through `run_backtest.parameters`; null/omitted fields inherit defaults, and explicit false or zero overrides them for that invocation. This leaves AppConfig and Local TOML unchanged. `initial_cash` and `benchmark` remain separate tool arguments. Use `update_config` only when the user asks to change application defaults; `persist=false` still changes the shared AppConfig and is not a substitute for per-run parameters. The `rqalpha-strategy` runtime reference defines all supported controls and their cost semantics. Data-source selection, paths and inspection limits remain application settings.
 
@@ -154,7 +155,11 @@ Initial cash must be finite and greater than zero. Inspection limits must be pos
 
 `use_cnequity` and `rqalpha_bundle_dir` are restart-required because they affect process composition and the Agent Tool surface. Artifact placement, default cash, inspection limits, and execution-policy keys are hot: the next backtest or inspection reads their current values.
 
-At the start of each approved backtest, InvestOrch Agent freezes one validated `AppConfig` snapshot. Initial cash, data-source selection, bundle and artifact paths, RQAlpha execution policy, and `request.json` metadata all come from that same frozen snapshot. A concurrent hot update affects a later backtest, never an in-flight run.
+The first business call starts Core Service in the calling environment if this Root has no service. All Sessions and Shells on the same Root reuse the running service. A different active virtual environment cannot change that process. Check `get_core_status` and `get_config` before changing the shared `backtest.python_executable`, `backtest.max_workers` or `backtest.max_pending`. Ask the operator to prepare the trusted interpreter and dependencies, then verify the actual Worker on the next run. Lowering capacity leaves accepted work intact.
+
+Submission captures the entry source, resolved Core parameters and interpreter choice. Adjacent imports, files, RQAlpha configuration and data remain live. Save the Root and run ID. Use `get_backtest` to follow the status and check artifacts. Session exit and wait timeouts leave the task running. Explicit cancellation via `cancel_backtest` requires authorization for that task.
+
+For manual edits to `core.toml`, direct the operator to `investorch config reload`. A service restart applies pending Core settings. Before upgrading or taking a full backup, close all clients, check `investorch service status` and arrange `investorch service stop --wait` on the same Root. Avoid ordinary business queries until maintenance is complete. Reserve forced cancellation for explicit authorization.
 
 Each `request.json` records a focused execution snapshot rather than the entire application config. It includes the effective initial cash, benchmark, data source, strategy hash, engine version, and runtime policy needed to reproduce the run. It does not include secrets or unrelated settings. Returned artifact paths remain workspace-relative.
 
@@ -224,7 +229,7 @@ Rules:
 - Values must retain their expected type. Strings, booleans, integers, and floating-point values are supported.
 - Root-relative paths are validated before being applied.
 - Runtime policy values must satisfy their type, range, and cross-field constraints before being applied.
-- `persist=true` validates the candidate and replaces only the owning file. Conflicting writes are rejected. The next snapshot reads external Core changes and retains the active data source until restart.
+- `persist=true` validates the candidate and replaces only the owning file. Conflicting writes are rejected. The next snapshot reads effective settings from the running service.
 - `persist=false` only changes the current `AppConfig`.
 
 The Agent-facing config tool cannot modify `models.*`, `agents.*`, `secrets.*`, `auth.*`, `permission.*`, or existing Session model selections. These belong to the operator.

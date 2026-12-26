@@ -95,7 +95,7 @@ def research_guide(content: bytes) -> bytes:
     if len(descriptions) != 1:
         raise ValueError("Review changed RQAlpha description before import")
     lines[descriptions[0]] = (
-        "description: Write, run or review daily RQAlpha strategies using InvestOrch Harness. "
+        "description: Write, submit, track or review daily RQAlpha strategies using InvestOrch Harness. "
         "Use for signal timing, momentum studies, coverage, fees, fills and result verification.\n"
     )
     links = [i for i, line in enumerate(lines) if f"({BUNDLE_GUIDE})" in line]
@@ -104,7 +104,10 @@ def research_guide(content: bytes) -> bytes:
     lines[links[0]] = (
         "Report missing coverage through the available tools. Leave market data provisioning to the operator.\n"
     )
-    return "".join(lines).replace("or `backtest show`", "with `explore`").encode()
+    text = "".join(lines)
+    if text.count("or `backtest show`") != 1:
+        raise ValueError("Review changed RQAlpha result retrieval instructions before import")
+    return text.replace("or `backtest show`", "or use `get_backtest` with action `show`").encode()
 
 
 def inventory(directory: Path) -> dict:

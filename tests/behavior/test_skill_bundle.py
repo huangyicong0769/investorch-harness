@@ -101,8 +101,31 @@ def test_harness_mapping_keeps_native_data_provisioning_outside_the_agent(tmp_pa
     guide = (target / "rqalpha-strategy/SKILL.md").read_text()
     assert "references/bundle.md" not in record["skills"]["rqalpha-strategy"]["files"]
     assert "Refresh automatically" not in guide and "references/bundle.md" not in guide
-    assert "Example body" in guide and "`backtest show`" not in guide and "`explore`" in guide
+    assert "Example body" in guide and "`backtest show`" not in guide and "`get_backtest`" in guide
     assert "engine_runtime" in (target / "rqalpha-strategy" / OPERATIONS).read_text()
     terms = (target / "investorch-portfolio" / OPERATIONS).read_text().splitlines()
     transfer = next(line for line in terms if line.startswith("| `transfer_portfolio_position`"))
     assert "`quantity`" in transfer and "transferred_cost" not in transfer
+
+
+def test_bound_host_loads_reviewed_workflows_and_registered_task_tools(tmp_path):
+    from agents import ModelSettings
+    from agents.testing import ScriptedModel
+
+    from investorch_harness.agents import create_agent
+    from investorch_harness.application.skills import SkillOperations
+    from tests.support.config import make_test_config
+
+    config = make_test_config(tmp_path)
+    skills = SkillOperations(config=config)
+    tools = {tool.name for tool in create_agent(ScriptedModel(), ModelSettings(), config).tools}
+    assert len(skills.enabled_catalog()) == 6
+    assert skills.load("investorch-configuration")["version"] == "1.5.0"
+    assert skills.load("investorch-portfolio")["version"] == "1.4.0"
+    assert skills.load("rqalpha-strategy")["version"] == "1.4.0"
+    guide = skills.inspect_content("rqalpha-strategy", OPERATIONS)["content"]
+    for name in ("run_backtest", "get_backtest", "cancel_backtest", "get_core_status"):
+        assert name in tools and f"`{name}`" in guide
+    assert "detach=true" in guide and "run_id" in guide
+    assert "backtest show" not in skills.load("rqalpha-strategy")["content"]
+    assert "get_core_status" not in skills.load("qmt-strategy")["content"]
