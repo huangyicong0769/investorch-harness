@@ -16,11 +16,14 @@ from unittest.mock import ANY, patch
 import pytest
 from agents import ModelSettings
 from agents.testing import ScriptedModel, assistant_message, function_call
+from agents.tool_context import ToolContext
 from investorch.api import AsyncBacktests, AsyncClient
 
 from investorch_harness.agents import create_agent
 from investorch_harness.application import ApplicationCallbacks, open_application_host
+from investorch_harness.context import AgentContext, ExecutionState
 from investorch_harness.output import ToolOutput
+from investorch_harness.tools import get_core_status
 from tests.support.config import make_test_config
 from tests.support.model_connections import install_host_models
 from tests.support.runtime import run_options
@@ -373,6 +376,25 @@ async def test_detached_study_survives_session_clear_and_client_exit(gated_study
     assert [run["run_id"] for run in (await client.backtests.list())["runs"]] == [run_id]
 
 
+async def test_core_status_on_stopped_root_does_not_start_service(tmp_path):
+    config = make_test_config(tmp_path)
+    core = AsyncClient(root=config.root)
+    before = await core.service.status()
+    assert before["state"] == "stopped"
+    # Invoke the tool directly so a host's own settings reads cannot start Core first.
+    context = ToolContext(
+        context=AgentContext(
+            config, ExecutionState(), session_id="session", run_id="status", portfolios=core.portfolios
+        ),
+        tool_name=get_core_status.name,
+        tool_call_id="status",
+        tool_arguments="{}",
+    )
+    reply = await get_core_status.on_invoke_tool(context, "{}")
+    assert await core.service.status() == before
+    assert reply == before
+
+
 async def test_task_tools_read_existing_failure_without_resubmission_and_gate_cancellation(tmp_path, monkeypatch):
     config = make_test_config(tmp_path, {"compaction": {"auto_enabled": False}})
     core = AsyncClient(root=config.root)
@@ -409,6 +431,9 @@ async def test_task_tools_time_out_on_active_study_and_only_cancel_with_approval
 
 async def _review_and_request_cancellation(config, monkeypatch, study, *, approve):
     run_id = study["run_id"]
+    core = AsyncClient(root=config.root)
+    before = await core.service.status()
+    assert before["state"] == "running"
     timeout = 0.1
     model = ScriptedModel(
         (
@@ -448,7 +473,8 @@ async def _review_and_request_cancellation(config, monkeypatch, study, *, approv
         model.assert_complete()
     assert approvals == [("cancel_backtest", {"run_id": run_id})]
     service, listing, status, waited, shown, *cancellation = outputs
-    assert ast.literal_eval(service)["state"] == "running"
+    assert ast.literal_eval(service) == before
+    assert (await core.service.status())["service"] == before["service"]
     assert ast.literal_eval(listing)["runs"] == [study]
     assert ast.literal_eval(status) == study
     report = ast.literal_eval(shown)
