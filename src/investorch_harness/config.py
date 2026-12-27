@@ -452,7 +452,10 @@ class AppConfig:
             }
             if inherited:
                 if parameters is not None:
-                    inherited.update(parameters.model_dump(exclude_none=True))
+                    # A null inherits a matching local setting. Otherwise keep it in the submission.
+                    for name, value in parameters.model_dump(exclude_unset=True).items():
+                        if value is not None or name not in inherited:
+                            inherited[name] = value
                 parameters = BacktestOverrides.model_validate(inherited)
             return initial_cash, parameters
 

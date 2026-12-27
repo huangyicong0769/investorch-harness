@@ -8,7 +8,9 @@ The default root is `~/.investorch`. Core's `core.toml` owns `paths.workspace`, 
 
 Settings shows the saved values of both owners. Save each separately. `get_config` reads effective values from the selected instance and includes local overrides. Other clients' hot updates appear on the next configuration read. After manually editing `core.toml`, run `investorch config reload --root "$ROOT"` and review pending restarts. Restart Core and reopen Harness together for data-source changes.
 
-Use `persist=false` for local overrides of ledger page limits, initial cash and simulation controls. Explicit arguments to `run_backtest` take precedence over local overrides. Queue, Worker interpreter, artifact and inspection settings are shared and require persistence. `backtest.python_executable` selects an operator-prepared interpreter for future submissions. Its environment must contain the same Core version, RQAlpha 6.4.2 and the strategy dependencies. Reset this field to inherit the service interpreter. Verify actual Worker details in the task receipt.
+Use `persist=false` for local overrides of ledger page limits, initial cash and simulation controls. In `run_backtest`, non-null values such as `0` and `false` take precedence. An omitted or null simulation parameter inherits its local override if one exists. Otherwise Harness forwards an explicit `null` and leaves an omitted key out of `submitted.parameters`. See `runtime` for the effective values.
+
+Queue, Worker interpreter, artifact and inspection settings are shared and require persistence. `backtest.python_executable` selects an operator-prepared interpreter for future submissions. Its environment must contain the same Core version, RQAlpha 6.4.2 and the strategy dependencies. Reset this field to inherit the service interpreter. Verify actual Worker details in the task receipt.
 
 ## Two configuration layers
 

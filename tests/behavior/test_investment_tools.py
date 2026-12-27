@@ -374,9 +374,17 @@ async def test_detached_study_survives_session_clear_and_client_exit(gated_study
     saved = await client.backtests.show(run_id)
     request = saved["request"]
     assert request["submitted"]["initial_cash"] == request["initial_cash"] == 4321
-    assert request["submitted"]["parameters"] == {"tax_multiplier": 0, "slippage": 0.002}
+    # Of the two explicit nulls, only price_limit has a temporary value to inherit.
+    assert request["submitted"]["parameters"] == {
+        "tax_multiplier": 0,
+        "stock_t1": False,
+        "slippage": 0.002,
+        "price_limit": False,
+        "volume_limit": None,
+    }
     assert request["runtime"]["tax_multiplier"] == 0
     assert request["runtime"]["slippage"] == 0.002
+    assert request["runtime"]["price_limit"] is False
     assert saved["status"] == "FAILED"
     assert "RQAlpha bundle" in saved["error"]["message"]
     assert [run["run_id"] for run in (await client.backtests.list())["runs"]] == [run_id]
