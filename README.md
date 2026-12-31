@@ -83,6 +83,6 @@ For Web changes use `frontend/.node-version` and run `npm ci`, `npm run typechec
 
 ## Further reading
 
-[Configuration](docs/Configuration.md) · [Backup and recovery](docs/Backup_and_Recovery.md) · [Architecture](docs/InvestOrch_Agent_Architecture.md) · [Session runtime](docs/Runtime_Session_Execution_Model.md) · [Maintenance](docs/InvestOrch_Agent_Product_Roadmap.md) · [Release checklist](docs/Publishing.md) · [Source provenance](ORIGIN.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Configuration](docs/Configuration.md) · [Backup and recovery](docs/Backup_and_Recovery.md) · [Architecture](docs/InvestOrch_Agent_Architecture.md) · [Session runtime](docs/Runtime_Session_Execution_Model.md) · [Maintenance](docs/InvestOrch_Agent_Product_Roadmap.md) · [Release checklist](docs/Publishing.md) · [Source provenance](ORIGIN.md) · [MITNC-1.1 license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 Research results and simulations are for review. Market data and model output can be incomplete. Verify them before making investment decisions.

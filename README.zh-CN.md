@@ -83,6 +83,6 @@ uv run --no-project --with packaging --python 3.12 python scripts/smoke_distribu
 
 ## 文档
 
-[配置](docs/Configuration.zh-CN.md) · [备份与恢复](docs/Backup_and_Recovery.zh-CN.md) · [架构](docs/InvestOrch_Agent_Architecture.zh-CN.md) · [会话运行模型](docs/Runtime_Session_Execution_Model.zh-CN.md) · [维护范围](docs/InvestOrch_Agent_Product_Roadmap.zh-CN.md) · [发布核对](docs/Publishing.md) · [代码来源](ORIGIN.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
+[配置](docs/Configuration.zh-CN.md) · [备份与恢复](docs/Backup_and_Recovery.zh-CN.md) · [架构](docs/InvestOrch_Agent_Architecture.zh-CN.md) · [会话运行模型](docs/Runtime_Session_Execution_Model.zh-CN.md) · [维护范围](docs/InvestOrch_Agent_Product_Roadmap.zh-CN.md) · [发布核对](docs/Publishing.md) · [代码来源](ORIGIN.md) · [MITNC-1.1 许可证](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
 
 研究结果和模拟数据仅供查验，做投资决策前请独立核实行情及模型输出。

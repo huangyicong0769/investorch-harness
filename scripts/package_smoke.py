@@ -110,7 +110,9 @@ def main() -> None:
     assert package_file.parent == installed_package
     assert package_distribution.metadata["Name"] == "investorch-harness"
     assert package_distribution.metadata["Author"] == "InvestOrch contributors"
-    assert package_distribution.metadata["License-Expression"] == "Apache-2.0"
+    license_text = package_distribution.read_text("licenses/LICENSE")
+    expression = package_distribution.metadata["License-Expression"]
+    assert license_text and f"SPDX-License-Identifier: {expression}" in license_text.splitlines()
     assert set(package_distribution.metadata.get_all("License-File") or []) == {
         "LICENSE",
         "NOTICE",
