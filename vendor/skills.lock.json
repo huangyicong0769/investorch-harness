@@ -1,21 +1,21 @@
 {
-  "sha256": "0df3706ea87f63901434b6592742be2d3a118d489d44085493683d36b47eb7c8",
+  "sha256": "468ddad070ef5a1314b2edc61e7c51507b91fc267c2fba9da668c3195734d9c6",
   "skills": {
     "investorch-configuration": {
       "files": {
-        "SKILL.md": "c7679bd4f2e5d642616aec272369cf066ca3f48078686f96c40e09f26f31fad2",
-        "references/configuration.md": "550aa0c822ad152f9dcc6ce043278c26bfb09a820ae82c5c583bac7862c53070",
-        "references/examples.md": "36dd8b7f2d200a60374fab4a25132fdea1902e23224511815ea3278369f1f3d7"
+        "SKILL.md": "e99f8da9c61b3de3173b0bea2cde1063d4efe0f66c355d4e555e67024c49e2f9",
+        "references/configuration.md": "11542916305a59f305211ff45e9dcbc67de5212fc9533c8242b88e5a0acbd3c7",
+        "references/examples.md": "3171c532ee1a13fbbd94dc067dab405664cb36db7392c0a0e02d99f85f95667e"
       },
-      "version": "1.4.0"
+      "version": "1.5.0"
     },
     "investorch-portfolio": {
       "files": {
-        "SKILL.md": "54745f88d94edf94c44ed892f1a8c1adfb67bc4a88852831803dda954672278a",
+        "SKILL.md": "6a4db7fdcb242d68430eaeb828ead231784f62fa4fc468e5511e3d32b0d4a434",
         "references/examples.md": "b8207832089d51e9f98a213c1072afd211a6990e137eaa2c50f31e0c7d840ca5",
-        "references/operations.md": "03c4d952d7f2d622e67b5976bdfb5b3d27b8e3991b400a5083dda5c0cd17d5be"
+        "references/operations.md": "5b4a05cccc022b436ae1b1bc2b586be0ce054ff491c63a4c07875c38016c4e1a"
       },
-      "version": "1.3.1"
+      "version": "1.4.0"
     },
     "qmt-strategy": {
       "files": {
@@ -30,14 +30,14 @@
     },
     "rqalpha-strategy": {
       "files": {
-        "SKILL.md": "82e428c6e9bfb971f1a8477c50f18a3227498dd84e81725e025c176339380876",
+        "SKILL.md": "81f357c7424f52bc586fd14016552b3718cfe44bfdb96a858827b33dcf49815e",
         "assets/momentum20.py": "dff08ae665f2492b0d26aa2f163d09bbf3967e3747a29bab37ac54f834304732",
         "assets/momentum60.py": "d10866aecafe902e8c6da00d05af197a75e0753f2a661794d9ff409257823dc8",
         "references/examples.md": "4c00852bd49402a9e3c46083fcd652e393ec0a1bb2c86d84e689beb755fc13d4",
-        "references/operations.md": "b548cca6635c814a287de77dc3fe19e2be4d2f13310c0f59e7d3321326b0879f",
-        "references/runtime.md": "342523ab186744f7b1c341c7c3c379a290b5fecc6b799208820e142ed4640834"
+        "references/operations.md": "bf378e1f3e4bd3d7be3a0267f49fc680aecbd8796e453c0ec899c817c83f0860",
+        "references/runtime.md": "070b7c71bf2c9a625a8d76cba038e59289b5fac8934bbafe15f8619a3d96580e"
       },
-      "version": "1.3.1"
+      "version": "1.4.0"
     },
     "skill-creator": {
       "files": {
@@ -54,6 +54,6 @@
       "version": "1.0.3"
     }
   },
-  "source": "investorch-skills-0.2.1.zip",
-  "version": "0.2.1"
+  "source": "investorch-skills-0.3.0.zip",
+  "version": "0.3.0"
 }

@@ -1,6 +1,6 @@
 # Source and attribution
 
-InvestOrch Harness is derived from the Apache-2.0-licensed [InvestOrch Agent 0.3.3 tree](https://github.com/huangyicong0769/investorch-agent/tree/4cd79ca78b21941590625d10b3be793cdc2961ee), commit `4cd79ca78b21941590625d10b3be793cdc2961ee`. The original repository retains the full history and prior releases. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY_NOTICES.md).
+InvestOrch Harness is derived from the Apache-2.0-licensed [InvestOrch Agent 0.3.3 tree](https://github.com/huangyicong0769/investorch-agent/tree/4cd79ca78b21941590625d10b3be793cdc2961ee), commit `4cd79ca78b21941590625d10b3be793cdc2961ee`. The original repository retains the full history and prior releases. The current Harness distribution uses [MITNC-1.1](LICENSE). See [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 The `investorch_harness` Python package provides the `investorch-agent` command. The client uses the [InvestOrch Python API](https://github.com/huangyicong0769/investorch) for investment operations, persistence and backtesting. The client retains Session IDs, tool identities and `investorch.toml`.
 

@@ -14,7 +14,7 @@ from typing import Any
 from uuid import uuid4
 
 import tomlkit
-from investorch.api import ConfigChangedError, CoreConfig, CoreSettings, InstanceError
+from investorch.api import BacktestOverrides, Client, CoreConfig, InstanceError, ServiceError, config_schema
 from investorch.api import ConfigError as CoreConfigError
 from pydantic import ValidationError
 
@@ -416,17 +416,48 @@ class AppConfig:
             self._data = _validated(_merge(self._data, core.public()))
             self._saved_data = _validated(_merge(self._saved_data, core.public()))
 
+    def bind_service(self, active: CoreConfig) -> None:
+        """Bind one Host to the running service, even when a restart is pending."""
+        with self._lock:
+            if active.workspace_dir != self.workspace_dir or active.portfolio_db != self.portfolio_db:
+                raise ConfigError("The running Core and Harness paths differ. Stop both and check the instance.")
+            self._active_core = active
+            self._apply_core(active.saved(), self._temporary_core, active=active)
+
     def _read_core_changes(self) -> None:
         if self._snapshot:
             return
+        if not self._core.root_config_path.is_file():
+            raise ConfigError("Missing core.toml. Stop the application and restore the instance.")
         try:
-            self._core.check_current()
-        except ConfigChangedError:
-            if not self._core.root_config_path.is_file():
-                raise ConfigError("Missing core.toml. Stop the application and restore the instance.") from None
-            self._apply_core(_core_config(self.root), self._temporary_core)
-        except CoreConfigError as exc:
-            raise ConfigError(str(exc), errors=exc.errors) from None
+            active = Client(root=self.root).settings.snapshot()
+            if any(active[key] != self._active_core[key] for key in _restart_keys()):
+                raise ConfigError("Core restarted with different paths or data settings. Restart Harness.")
+            self._apply_core(active.saved(), self._temporary_core, active=active)
+        except (CoreConfigError, InstanceError, ServiceError) as exc:
+            raise ConfigError(str(exc), errors=getattr(exc, "errors", [])) from None
+
+    def backtest_inputs(
+        self, initial_cash: float | None, parameters: BacktestOverrides | None
+    ) -> tuple[float | None, BacktestOverrides | None]:
+        """Apply only local overrides so unspecified defaults remain owned by the service."""
+        with self._lock:
+            temporary = self._temporary_core
+            if initial_cash is None:
+                initial_cash = temporary.get("backtest.default_initial_cash")
+            inherited = {
+                name: temporary[f"backtest.{name}"]
+                for name in BacktestOverrides.model_fields
+                if f"backtest.{name}" in temporary
+            }
+            if inherited:
+                if parameters is not None:
+                    # A null inherits a matching local setting. Otherwise keep it in the submission.
+                    for name, value in parameters.model_dump(exclude_unset=True).items():
+                        if value is not None or name not in inherited:
+                            inherited[name] = value
+                parameters = BacktestOverrides.model_validate(inherited)
+            return initial_cash, parameters
 
     def _active_values(self, values: dict[str, Any], temporary: dict[str, Any]) -> dict[str, Any]:
         """Compose a coherent operation view with startup paths and local hot overrides."""
@@ -437,19 +468,19 @@ class AppConfig:
             _set_config_value(active, _split_key(key), value)
         return _validated(active)
 
-    def _apply_core(self, core: CoreConfig, temporary: dict[str, Any]) -> None:
-        values = core.public()
-        active = self._active_values(values, temporary)
-        saved = _validated(_merge(self._saved_data, values))
-        self._data, self._saved_data = active, saved
+    def _apply_core(self, core: CoreConfig, temporary: dict[str, Any], *, active: CoreConfig | None = None) -> None:
+        running = self._active_values((active or core).public(), temporary)
+        saved = _validated(_merge(self._saved_data, core.public()))
+        self._data, self._saved_data = running, saved
         self._temporary_core, self._core = temporary, core
 
     def pending_restart(self) -> list[str]:
         return sorted(key for key in _restart_keys() if self._core[key] != self._active_core[key])
 
-    def snapshot(self) -> AppConfig:
+    def snapshot(self, *, refresh_core: bool = True) -> AppConfig:
         with self._lock:
-            self._read_core_changes()
+            if refresh_core:
+                self._read_core_changes()
             result = AppConfig(
                 self._data, local_overrides=self._overrides, source_bytes=self._source_bytes, core=self._core
             )
@@ -465,10 +496,8 @@ class AppConfig:
             current = self.root_config_path.read_bytes() if self.root_config_path.exists() else None
             if current != self._source_bytes:
                 raise ConfigError("Configuration changed outside this instance; restart before starting the Host")
-            self._read_core_changes()
-            if self.pending_restart():
-                raise ConfigError("Core settings changed during Setup. Restart before starting the Host.")
-            self._data = deepcopy(self._saved_data)
+            # Only host settings are activated here. The service owns its restart boundary.
+            self._data = _validated(_merge(self._saved_data, self._active_core.public()))
 
     def backup_config(self) -> CoreConfig:
         """Return the Core snapshot matching this host's offline settings."""
@@ -485,11 +514,9 @@ class AppConfig:
             return
         if {"paths.workspace", "paths.state"}.intersection(self.pending_restart()):
             raise ConfigError("Restart after changing shared paths before choosing a job directory.")
-        from investorch.api import reserve_workspace_path
-
         try:
-            reserve_workspace_path(self._core, value)
-        except (ValueError, InstanceError) as exc:
+            Client(root=self.root).settings.reserve_workspace_path(value)
+        except (ValueError, InstanceError, ServiceError) as exc:
             raise ConfigError(str(exc)) from None
 
     def ensure_local_file(self) -> bool:
@@ -545,6 +572,12 @@ class AppConfig:
 
     def _update_core(self, changes: dict[str, Any], *, persist: bool, reset_keys: list[str] | None) -> None:
         if not persist:
+            for key in changes:
+                if key.startswith("backtest.") and key.split(".")[1] not in {
+                    "default_initial_cash",
+                    *BacktestOverrides.model_fields,
+                }:
+                    raise ConfigError(f"{key} is shared by Core Service and requires persist=true.")
             self._read_core_changes()
             self._apply_core(self._core, {**self._temporary_core, **changes})
             return
@@ -557,8 +590,8 @@ class AppConfig:
         # Verify combinations with process-only overrides before anything reaches disk.
         self._active_values(candidate, temporary)
         try:
-            core = CoreSettings(self._core).update_many(changes, reset_keys=reset_keys)
-        except (CoreConfigError, InstanceError) as exc:
+            core = Client(root=self.root).settings.update_many(changes, reset_keys=reset_keys, expected=self._core)
+        except (CoreConfigError, InstanceError, ServiceError) as exc:
             raise ConfigError(str(exc), errors=getattr(exc, "errors", [])) from None
         self._apply_core(core, temporary)
 
@@ -641,7 +674,7 @@ def _receipt(modes: dict[str, str], persist: bool) -> dict[str, Any]:
 
 @cache
 def _restart_keys() -> tuple[str, ...]:
-    schema = CoreSettings.schema()
+    schema = config_schema()
     return tuple(
         f"{section}.{key}"
         for section, reference in schema["properties"].items()

@@ -21,7 +21,7 @@ Selected fields of the illustrative return (the actual return also includes full
 ```json
 {
   "name": "investorch-configuration",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "resources": [
     "references/configuration.md",
     "references/examples.md"

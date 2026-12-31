@@ -6,7 +6,7 @@ The Portfolio UI makes Portfolio a first-class visible object while preserving I
 workflow. The Web UI may browse Portfolio metadata, current projected state, and recent Ledger history, but it
 exposes no direct Portfolio mutation controls or write endpoints. Creation, lifecycle changes, initialization,
 economic facts, corrections, and transfers continue through the Main Agent, the approved Portfolio
-FunctionTools, `PortfolioOperations`, and the existing Ledger transaction path.
+FunctionTools, `AsyncPortfolios`, and the existing Ledger transaction path.
 
 Portfolio pages are object views rather than an analytics dashboard. They show only durable Portfolio facts:
 name, status, base currency, logical cash, holdings, strategy binding, and Ledger entries. The Portfolio UI

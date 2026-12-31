@@ -99,7 +99,7 @@ async def list_sessions(
     offset: int = 0,
 ) -> dict[str, object]:
     """Return complete metadata rows; offset pages reflect the current, unfrozen listing."""
-    config = config.snapshot()
+    config = config.snapshot(refresh_core=False)
     limit = _resolve_limit(limit, config)
     if type(offset) is not int or offset < 0:
         raise ValueError("offset must be a non-negative integer")
@@ -153,7 +153,7 @@ async def read_session(
     limit: int | None = None,
 ) -> dict[str, object]:
     """Read exact-ID history only; reuse snapshot_seq and the exclusive cursor on older pages."""
-    config = config.snapshot()
+    config = config.snapshot(refresh_core=False)
     limit = _resolve_limit(limit, config)
     if (
         not isinstance(session_id, str)

@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import tomlkit
-from investorch.api import init_core
+from investorch.api import Client, init_core
 
 from investorch_harness.config import REQUIRED_AGENT_ROLES, AppConfig, host_fields, is_core_key, load_config
 from investorch_harness.initializer import initialize
@@ -53,10 +53,12 @@ def make_test_config(
             f"{section}.{key}": value
             for section, values in local.items()
             for key, value in values.items()
-            if is_core_key(f"{section}.{key}")
+            if is_core_key(f"{section}.{key}") and core[f"{section}.{key}"] != value
         }
         if business:
-            core.settings.update_many(business)
+            client = Client(root=root)
+            client.settings.update_many(business)
+            client.service.stop()  # New fixtures must see restart-required settings.
         (root / "investorch.toml").write_text(tomlkit.dumps(host_fields(local)), encoding="utf-8")
         config = load_config(root=root)
     else:

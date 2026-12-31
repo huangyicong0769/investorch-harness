@@ -1,6 +1,15 @@
-# 从 0.3.3 演练升级
+# 实例升级
 
 [English](Upgrade.md)
+
+## 从 Harness 0.1.x 和 Core 0.4.x 升级
+
+1. 停止所有旧客户端、脚本和直接写库的进程。新锁无法约束它们。使用旧版工具创建并校验离线全量备份，在独立副本核对账本、会话和历史回测。
+2. 在隔离环境中一起安装 Core 0.5.x 和 Harness 0.2.0。核对 `investorch-agent --version`，为已授权的独立 Worker 准备相同版本的 Core。先执行 `investorch-agent doctor --root "$ROOT" --json`，只按诊断需要离线迁移。
+3. 保留本地修改，再为已绑定实例执行 `investorch-agent --update --root "$ROOT"`。用 `investorch service start --root "$ROOT"` 和 `investorch service status --root "$ROOT" --json` 核对服务版本和解释器。启动 Harness，核对组合、会话关联、旧报告及内置 Skill。
+4. 后续升级先关闭客户端，核对队列并执行 `investorch service stop --wait --root "$ROOT"`。再次备份后才更换安装包。回退前保留最新状态，使用旧环境和对应副本隔离验证。若有新增流水或任务，先核对差异，禁止用旧副本直接覆盖。
+
+## 从 0.3.3 演练升级
 
 **保留旧环境和一份完全未修改的原始实例副本。** 先在另一个可丢弃的私有副本演练。Core 与 Harness 必须指向同一实例，旧程序不能再与它们同时访问该副本。
 
@@ -43,7 +52,6 @@ COPY="$TRIAL/.investorch"
 "$CORE" migrate instance --root "$COPY" --json
 "$CORE" migrate portfolio --root "$COPY" --dry-run
 "$CORE" doctor --root "$COPY" --json
-"$CORE" portfolio list --include-archived --root "$COPY" --json
 "$HOST" doctor --root "$COPY" --json
 ```
 
@@ -54,6 +62,7 @@ COPY="$TRIAL/.investorch"
 0.3.3 之前的旧会话先执行 `"$HOST" migrate sessions --root "$COPY" --dry-run`，检查预览后去掉 `--dry-run` 执行一次。已有新版 Session 格式无需重复迁移。若仍使用按角色定义连接的旧配置，请按照[配置说明](Configuration.zh-CN.md)改为具名连接和 Agent 角色配置。凭据只保存在私有位置。
 
 ```bash
+"$CORE" portfolio list --include-archived --root "$COPY" --json
 HOME="$TRIAL" "$HOST" web --port 1334 --root "$COPY"
 ```
 
@@ -62,6 +71,7 @@ HOME="$TRIAL" "$HOST" web --port 1334 --root "$COPY"
 更新内置 Skill 前先停机检查本地改动，将需要保留的内容另存为独立命名的派生版本。`--update` 现在要求已绑定且存在会话库，避免在接管前向错误的目录写入状态。新安装即使没有模型凭据也可通过 `--plain` 完成首次初始化。
 
 ```bash
+"$CORE" service stop --wait --root "$COPY"
 HOME="$TRIAL" "$HOST" --update --root "$COPY"
 "$HOST" upgrade check --root "$COPY" --json
 ```
@@ -70,4 +80,4 @@ HOME="$TRIAL" "$HOST" --update --root "$COPY"
 
 ## 回退
 
-若切换后尚未发生业务写入，可停止两个客户端，将保存的 0.3.3 环境和旧实例副本一起恢复到独立目录。保留失败现场。若已有新增流水，必须保留新旧两份实例，逐组合核对操作 ID 和新增事实，完成差异确认后再恢复写入。旧副本直接覆盖新实例会丢失切换后的记录。
+若切换后尚未发生业务写入，可停止所有客户端和 Core 服务，将保存的 0.3.3 环境和旧实例副本一起恢复到独立目录。保留失败现场。若已有新增流水，必须保留新旧两份实例，逐组合核对操作 ID 和新增事实，完成差异确认后再恢复写入。旧副本直接覆盖新实例会丢失切换后的记录。

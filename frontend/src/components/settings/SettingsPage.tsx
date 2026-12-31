@@ -57,8 +57,9 @@ function SettingsEditor({ saved, schema }: { saved: SavedConfig; schema: ConfigS
     previewTheme({ theme_color: themeColor, theme_mode: themeMode })
     return () => previewTheme(null)
   }, [previewTheme, themeColor, themeMode])
-  const refresh = async (requiresRestart: boolean) => {
-    setNotice(requiresRestart ? 'Saved. Restart InvestOrch to apply fields marked “Restart required”. Other saved changes apply to future work.' : 'Saved.')
+  const refresh = async (requiresRestart: boolean, core: boolean) => {
+    const restart = core ? 'Check the shared queue before restarting Core Service, then reopen Harness.' : 'Restart Harness to apply the changes.'
+    setNotice(requiresRestart ? `Saved. ${restart}` : 'Saved.')
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: managementKeys.config() }),
       queryClient.invalidateQueries({ queryKey: defaultsQueryOptions().queryKey }),
@@ -75,12 +76,12 @@ function SettingsEditor({ saved, schema }: { saved: SavedConfig; schema: ConfigS
       return saveConfig(updates)
     },
     onSuccess: async (result, core) => {
-      await refresh(result.requires_restart)
+      await refresh(result.requires_restart, core)
       setChanges((current) => Object.fromEntries(Object.entries(current).filter(([path]) => isCore(path) !== core)))
       if (!core) setSecrets({})
     },
   })
-  const reset = useMutation({ mutationFn: (path: string) => resetConfig([path]), onSuccess: (result) => refresh(result.requires_restart) })
+  const reset = useMutation({ mutationFn: (path: string) => resetConfig([path]), onSuccess: (result, path) => refresh(result.requires_restart, isCore(path)) })
   const errors = fieldErrors(save.error ?? reset.error)
   const busy = save.isPending || reset.isPending
   const change = (path: string, next: JsonValue) => {
@@ -128,7 +129,7 @@ function SettingsEditor({ saved, schema }: { saved: SavedConfig; schema: ConfigS
         {categories.map((item) => <Button aria-current={category === item ? 'page' : undefined} className={cn('shrink-0 justify-start lg:mb-1 lg:w-full', category === item && 'bg-accent text-accent-foreground')} key={item} onClick={() => selectCategory(item)} type="button" variant="ghost">{item}</Button>)}
       </nav>
       <div className="min-w-0 space-y-5">
-        {saved.pending_restart.length > 0 ? <p className="text-sm text-muted-foreground" role="status">Restart InvestOrch Agent to apply {saved.pending_restart.join(', ')}.</p> : null}
+        {saved.pending_restart.length > 0 ? <p className="text-sm text-muted-foreground" role="status">Restart Core Service and reopen Harness to apply {saved.pending_restart.join(', ')}.</p> : null}
         <div><h2 className="text-lg font-semibold">{category}</h2><p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">{categoryDescriptions[category]}</p></div>
         {category === 'General' ? <>
           {section('General preferences', 'runtime.default_timezone')}
@@ -151,7 +152,7 @@ function SettingsEditor({ saved, schema }: { saved: SavedConfig; schema: ConfigS
         </> : null}
         {category === 'Context' ? <>{section('Compaction', 'compaction')}{section('Activity summaries', 'activity')}</> : null}
         {category === 'Images' ? <>{section('Image detail', 'images.default_detail', 'The default detail level requested when sending images to a model.')}{section('Attachment limits', 'images', 'Limit the number and size of images accepted with a message.', ['default_detail'])}</> : null}
-        {category === 'Backtesting' ? section('Backtesting preferences', 'backtest') : null}
+        {category === 'Backtesting' ? section('Backtesting preferences', 'backtest', 'These settings are shared by all clients on this instance. Use a trusted Python executable with the same Core version, or reset it to use the service interpreter. Accepted runs keep their selected interpreter.') : null}
         {category === 'Integrations' ? <><McpPanel />{section('MCP application policy', 'mcp')}{section('CNEquity', 'cnequity', 'Optional CNEquity data integration is enabled under Backtesting → Use cnequity.')}</> : null}
         {category === 'Advanced' ? <AdvancedSettings renderFields={renderFields} savedValues={saved.values} schema={schema} value={value} /> : null}
         <div className="sticky bottom-0 z-10 space-y-3 border-t border-border bg-background/95 py-4 backdrop-blur">

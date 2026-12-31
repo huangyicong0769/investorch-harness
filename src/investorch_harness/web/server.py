@@ -117,6 +117,9 @@ def create_web_app(
                                 chatgpt_auth=app.state.chatgpt_auth,
                             )
                         )
+                    except ConfigError as exc:
+                        app.state.startup_error = str(exc)
+                        raise APIError(503, "host_start_failed", app.state.startup_error) from None
                     except Exception as exc:
                         logger.error("Application host startup failed (%s)", type(exc).__name__)
                         app.state.startup_error = "The application could not start. Saved configuration was retained; inspect System Status, repair the reported issue, then restart InvestOrch."

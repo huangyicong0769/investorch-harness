@@ -1,6 +1,15 @@
-# Rehearse the split from 0.3.3
+# Upgrade an instance
 
 [简体中文](Upgrade.zh-CN.md)
+
+## From Harness 0.1.x and Core 0.4.x
+
+1. Stop all legacy clients, scripts and direct writers. The new lock cannot enforce cooperation from older releases. Create and verify a full offline backup with the old tools. Check the Ledger, Sessions and past backtests on a private copy.
+2. Install Core 0.5.x and Harness 0.2.0 together in an isolated environment. Check `investorch-agent --version`. Prepare the same Core version in any approved Worker environment. Run `investorch-agent doctor --root "$ROOT" --json` and apply only necessary offline migrations.
+3. Preserve local edits and run `investorch-agent --update --root "$ROOT"` on a bound host. Check the service version and interpreter with `investorch service start --root "$ROOT"` and `investorch service status --root "$ROOT" --json`. Open Harness and compare positions, Session links, old reports and installed Skills.
+4. On later upgrades, close clients, inspect the queue and use `investorch service stop --wait --root "$ROOT"` before taking the next backup and replacing packages. Before rollback, preserve the latest state and verify the older environment on its matching copy. Reconcile all newer entries and tasks before switching.
+
+## Rehearse the split from 0.3.3
 
 **Keep the 0.3.3 environment and an untouched full copy of its root.** Rehearse with a disposable copy first. Core and Harness must point to the same root and must never run alongside the old application against that copy.
 
@@ -43,7 +52,6 @@ Confirm the detected data paths, schema, counts, bindings and exclusions. Resolv
 "$CORE" migrate instance --root "$COPY" --json
 "$CORE" migrate portfolio --root "$COPY" --dry-run
 "$CORE" doctor --root "$COPY" --json
-"$CORE" portfolio list --include-archived --root "$COPY" --json
 "$HOST" doctor --root "$COPY" --json
 ```
 
@@ -54,6 +62,7 @@ Confirm the detected data paths, schema, counts, bindings and exclusions. Resolv
 For pre-0.3.3 Session history use `"$HOST" migrate sessions --root "$COPY" --dry-run`, inspect the preview, then omit `--dry-run` to apply it once. An already migrated Session database needs no rewrite. Older role-based model configuration must be converted to named connections and Agent assignments using [Configuration](Configuration.md). Keep the original credentials in private storage.
 
 ```bash
+"$CORE" portfolio list --include-archived --root "$COPY" --json
 HOME="$TRIAL" "$HOST" web --port 1334 --root "$COPY"
 ```
 
@@ -62,6 +71,7 @@ Use a safe, offline trial with integrations disabled. Inspect existing Session I
 Before updating Skills, stop the host and check for local edits to managed directories. Preserve those edits under a distinct fork name. Only a bound instance with an existing Session database accepts `--update`. This prevents a premature Skill install from creating state under the wrong paths. A fresh host can initialize with `--plain` before any model credentials are entered.
 
 ```bash
+"$CORE" service stop --wait --root "$COPY"
 HOME="$TRIAL" "$HOST" --update --root "$COPY"
 "$HOST" upgrade check --root "$COPY" --json
 ```
@@ -70,4 +80,4 @@ Restart to load the updated catalog. Existing enabled flags, separate forks, cus
 
 ## Rollback
 
-Before any new business writes, stop both clients and restore the saved 0.3.3 environment with its matching untouched root in a separate location. Retain the failed instance. If entries were added after switching, preserve both roots, compare operation IDs and economic facts on all affected portfolios, and reconcile the differences before resuming. Replacing a newer root with the older copy would discard those entries. Keep all writers stopped until the reconciliation is verified.
+Before any new business writes, stop all clients and Core Service and restore the saved 0.3.3 environment with its matching untouched root in a separate location. Retain the failed instance. If entries were added after switching, preserve both roots, compare operation IDs and economic facts on all affected portfolios, and reconcile the differences before resuming. Replacing a newer root with the older copy would discard those entries. Keep all writers stopped until the reconciliation is verified.

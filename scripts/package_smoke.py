@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import socket
 import subprocess
@@ -14,6 +13,8 @@ from importlib.metadata import distribution
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import ProxyHandler, Request, build_opener
+
+from investorch.api import Client
 
 import investorch_harness
 from investorch_harness.config import load_config
@@ -109,7 +110,9 @@ def main() -> None:
     assert package_file.parent == installed_package
     assert package_distribution.metadata["Name"] == "investorch-harness"
     assert package_distribution.metadata["Author"] == "InvestOrch contributors"
-    assert package_distribution.metadata["License-Expression"] == "Apache-2.0"
+    license_text = package_distribution.read_text("licenses/LICENSE")
+    expression = package_distribution.metadata["License-Expression"]
+    assert license_text and f"SPDX-License-Identifier: {expression}" in license_text.splitlines()
     assert set(package_distribution.metadata.get_all("License-File") or []) == {
         "LICENSE",
         "NOTICE",
@@ -126,7 +129,6 @@ def main() -> None:
         entry.name: entry.value for entry in package_distribution.entry_points if entry.group == "console_scripts"
     } == {"investorch-agent": "investorch_harness.cli:entrypoint"}
     requires = package_distribution.requires or []
-    assert any(re.match(r"^investorch(?:$|[<>=!~; (])", requirement) for requirement in requires)
     assert not any(req.lower().startswith(("rqalpha", "cnequity")) or "@" in req for req in requires)
     for obsolete in ("portfolio", "backtest", "application/portfolios.py", "portfolio_presentation.py"):
         assert not (installed_package / obsolete).exists()
@@ -162,22 +164,34 @@ def main() -> None:
         home = temp / "home"
         home.mkdir()
         root = temp / "private copy"
-        with running_web(executable, home, root) as (process, origin):
-            pid = process.pid
-            assert request(origin, "/api/setup/state")["status"] == "setup_required"
-            assert b"<html" in request(origin, "/setup")
-            schema = request(origin, "/api/config/schema")
-            assert "properties" in schema
-            config = load_config(root=root)
-            assert config["runtime.max_turns"] == 100
-            assert config["agents.main.name"] is None
-            assert config.readiness()
-            complete_neutral_setup(origin)
-            assert request(origin, "/api/setup/state")["status"] == "ready"
-            assert process.pid == pid and process.poll() is None
-            created = request(origin, "/api/sessions", method="POST")
-            assert created["session"]["session_id"]
-            assert request(origin, "/api/setup/complete", method="POST")["status"] == "ready"
+        core = Client(root=root)
+        try:
+            with running_web(executable, home, root) as (process, origin):
+                pid = process.pid
+                assert request(origin, "/api/setup/state")["status"] == "setup_required"
+                assert b"<html" in request(origin, "/setup")
+                schema = request(origin, "/api/config/schema")
+                assert "properties" in schema
+                config = load_config(root=root)
+                assert config["runtime.max_turns"] == 100
+                assert config["agents.main.name"] is None
+                assert config.readiness()
+                complete_neutral_setup(origin)
+                assert request(origin, "/api/setup/state")["status"] == "ready"
+                assert process.pid == pid and process.poll() is None
+                service = core.service.status()
+                assert service["state"] == "running" and service["service"]["pid"] != pid
+                portfolio = core.portfolios.create(name="Smoke", base_currency="CNY")
+                view = request(origin, f"/api/portfolios/{portfolio.id}")
+                assert view["portfolio"]["name"] == "Smoke"
+                created = request(origin, "/api/sessions", method="POST")
+                assert created["session"]["session_id"]
+                assert request(origin, "/api/setup/complete", method="POST")["status"] == "ready"
+            assert core.service.status()["service"]["pid"] == service["service"]["pid"]
+            assert core.portfolios.get(portfolio.id) == portfolio
+        finally:
+            if core.service.status()["state"] == "running":
+                core.service.stop()
         assert (config.state_dir / "harness.json").is_file()
         assert config.sessions_db.is_file()
         update = _run([executable, "--update", "--root", str(root)], env={**os.environ, "HOME": str(home)})
@@ -211,8 +225,10 @@ def main() -> None:
                 "package": "passed",
                 "production_setup": "passed",
                 "same_process_host": "passed",
+                "shared_core_after_web_exit": "passed",
                 "provider_requests": 0,
                 "harness": package_distribution.version,
+                "core": distribution("investorch").version,
                 "bundled_skills": len(BUILTIN_SKILLS),
             }
         )

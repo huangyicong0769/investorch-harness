@@ -16,7 +16,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 from zoneinfo import ZoneInfo
 
-from investorch.api import init_core, open_core
+from investorch.api import AsyncClient, init_core
 
 from investorch_harness.config import load_config
 from investorch_harness.initializer import initialize
@@ -66,7 +66,8 @@ async def qualify(base: Path) -> dict:
     home = base / "empty"
     home.mkdir()
     root = base / "source"
-    core = init_core(root=root, workspace=WORK, state=STATE)
+    init_core(root=root, workspace=WORK, state=STATE)
+    core = AsyncClient(root=root)
     config = load_config(root)
     initialize(config)
     config.update("secrets.FIXTURE_KEY", SENTINEL)
@@ -106,6 +107,7 @@ async def qualify(base: Path) -> dict:
     await journal.record_user_message(session, "Inspect this study.")
     original_journal = files_digest(config.session_journal_dir)
 
+    await core.service.stop()
     baseline = files_digest(root)
     for sensitive in (False, True):
         archive = base / f"host-{sensitive}.zip"
@@ -132,9 +134,14 @@ async def qualify(base: Path) -> dict:
         assert (recovered.workspace_dir / "MEMORY.md").read_text() == "Original workspace note.\n"
         assert (recovered.workspace_dir / strategy.name).read_bytes() == strategy.read_bytes()
         assert (recovered.backtest_artifact_dir / "2025-study/result.json").read_bytes() == result.read_bytes()
-        recovered_core = open_core(root=destination)
-        assert await recovered_core.portfolios.list_ledger(portfolio.id) == ledger
-        assert await recovered_core.portfolios.get_state(portfolio.id) == initial
+        assert (await core.service.status())["state"] == "stopped"
+        recovered_core = AsyncClient(root=destination)
+        assert (await recovered_core.service.status())["state"] == "stopped"
+        try:
+            assert await recovered_core.portfolios.list_ledger(portfolio.id) == ledger
+            assert await recovered_core.portfolios.get_state(portfolio.id) == initial
+        finally:
+            await recovered_core.service.stop()
         assert files_digest(root) == baseline
     assert not (home / ".investorch").exists()
     return {

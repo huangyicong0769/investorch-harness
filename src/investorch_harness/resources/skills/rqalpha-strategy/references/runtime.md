@@ -1,6 +1,14 @@
 # Daily RQAlpha runtime
 
-This reference covers the InvestOrch Core `>=0.4.1,<0.5` daily stock workflow with RQAlpha 6.4.2. Verify `engine_version` on the actual run. For invocation and returned files, see [operations](operations.md). The supported controls, market data, timing rules, position management, examples and result checks follow.
+This reference covers the InvestOrch Core `>=0.5.0,<0.6` daily stock workflow with RQAlpha 6.4.2. Verify `engine_version` on the actual run. For invocation and returned files, see [operations](operations.md). The supported controls, market data, timing rules, position management, examples and result checks follow.
+
+## Worker inputs
+
+Each task uses a separate process. The interpreter is selected at submission from `backtest.python_executable` or the service's own Python. The worker needs Python 3.12–3.14, the same Core version as the service, RQAlpha 6.4.2 and the strategy dependencies. Compare the observed worker's interpreter, Python, Core and engine versions with the study plan. Changing the current client environment leaves the shared service and previously accepted tasks in place.
+
+At submission Core saves the strategy entry source and resolves the Core parameters. The worker executes that snapshot with the original Workspace path for source attribution. Editing the original entry or changing defaults after submission leaves the accepted run's entry and resolved settings unchanged. Compare the saved source, request hash and resolved values with the reviewed inputs.
+
+The worker starts in the Workspace. Review its user and Workspace RQAlpha configuration, adjacent imports and resources. Imported modules, resource files, extension settings, market data and the Python installation remain live. Changing these during queueing or execution can affect the run. Preserve the relevant versions and data vintage with the study.
 
 ## Simulation controls
 

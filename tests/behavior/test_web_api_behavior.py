@@ -4,7 +4,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from investorch.api import CashFlow, InstrumentId, OpeningPosition, open_core
+from investorch.api import AsyncClient, CashFlow, InstrumentId, OpeningPosition
 
 from investorch_harness.journal import read_session_journal
 from investorch_harness.storage import list_sessions
@@ -543,7 +543,7 @@ async def test_web_refreshes_after_an_independent_client_writes(tmp_path: Path) 
         assert initial.status_code == 200
         assert initial.json()["state"]["cash"] == {"CNY": "10.50"}
 
-        external = open_core(root=web.host.config.root)
+        external = AsyncClient(root=web.host.config.root)
         await external.portfolios.record_cash_flow(portfolio.id, amount=Decimal("-3.25"), source="test")
         updated = await web.client.get(endpoint)
         assert updated.status_code == 200

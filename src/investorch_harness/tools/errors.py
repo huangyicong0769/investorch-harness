@@ -12,6 +12,7 @@ from investorch.api import (
     BacktestStrategyError,
     PortfolioOperationError,
     PortfolioStorageError,
+    ServiceError,
     unwrap_backtest_error,
 )
 from pydantic import ValidationError
@@ -35,6 +36,10 @@ def format_tool_error(context: RunContextWrapper[AgentContext], error: Exception
         message = f"Invalid JSON input: {details}"
     elif isinstance(error, ModelBehaviorError):
         message = str(error).split(":", 1)[0]
+    elif isinstance(error, ServiceError):
+        message = f"{error.code}: {error}"
+        if error.details.get("run_id"):
+            message += f" (run_id={error.details['run_id']})"
     elif (cause := unwrap_backtest_error(error)) is not error:
         # The wrapper's repr includes strategy source and locals. Pass through
         # the original exception instead, keeping its type and message intact.
@@ -59,7 +64,7 @@ def format_tool_error(context: RunContextWrapper[AgentContext], error: Exception
     else:
         message = "The tool failed unexpectedly. Check System Status before retrying."
     for note in getattr(error, "__notes__", ()):
-        if note.startswith("Backtest artifacts: "):
+        if note.startswith(("Backtest artifacts: ", "RQAlpha cause: ")):
             message += "\n" + note
     for secret in sorted(context.context.config.secret_values(), key=len, reverse=True):
         if secret:

@@ -1,6 +1,6 @@
 # Portfolio tools in InvestOrch Harness
 
-Use the registered Agent tools. Keep all writes on the normal approval path. If a required tool is unavailable, report which operation is blocked. Shell access grants no authority to work around a missing tool or an approval decision.
+Use `get_core_status` to identify the shared Core 0.5 service for this Root. Use the registered Agent tools. Keep all writes on the normal approval path. If a required tool is unavailable, report which operation is blocked. Shell access grants no authority to work around a missing tool or an approval decision.
 
 ## Read
 
@@ -31,4 +31,4 @@ Core calculates the proportional cost from the position at the effective time. S
 
 ## Confirm the receipt
 
-For the [worked purchase](examples.md), the approved trade has quantity `"100"`, price `"10.00"` and commission `"5.00"`. Verify the confirmed zeroes and timestamp. Inspect `operation_id`, `entries` and `states`. Read back the Portfolio and Ledger for each affected ID, including both ends of a transfer. The worked purchase should leave CNY 8,995.00 and 100 shares at CNY 1,005.00 total cost. If the result is uncertain, inspect durable state before considering another call.
+For the [worked purchase](examples.md), the approved trade has quantity `"100"`, price `"10.00"` and commission `"5.00"`. Verify the confirmed zeroes and timestamp. Inspect `operation_id`, `entries` and `states`. Read back the Portfolio and Ledger for each affected ID, including both ends of a transfer. The worked purchase should leave CNY 8,995.00 and 100 shares at CNY 1,005.00 total cost. A disconnected client can lose a receipt after a write commits. Reconcile the Ledger entries and operation IDs with the intended transaction before considering another call. Report unresolved results to the user. Never replay a write automatically.

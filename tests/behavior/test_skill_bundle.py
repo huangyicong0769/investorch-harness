@@ -1,5 +1,6 @@
 """Check the host adapter with small, independently generated input archives."""
 
+import hashlib
 import json
 import stat
 from pathlib import Path
@@ -9,6 +10,7 @@ import pytest
 
 from scripts.bundle_skills import (
     IMPORTED,
+    LOCK,
     MAPPINGS,
     OPERATIONS,
     digest,
@@ -101,8 +103,35 @@ def test_harness_mapping_keeps_native_data_provisioning_outside_the_agent(tmp_pa
     guide = (target / "rqalpha-strategy/SKILL.md").read_text()
     assert "references/bundle.md" not in record["skills"]["rqalpha-strategy"]["files"]
     assert "Refresh automatically" not in guide and "references/bundle.md" not in guide
-    assert "Example body" in guide and "`backtest show`" not in guide and "`explore`" in guide
+    assert "Example body" in guide and "`backtest show`" not in guide and "`get_backtest`" in guide
     assert "engine_runtime" in (target / "rqalpha-strategy" / OPERATIONS).read_text()
     terms = (target / "investorch-portfolio" / OPERATIONS).read_text().splitlines()
     transfer = next(line for line in terms if line.startswith("| `transfer_portfolio_position`"))
     assert "`quantity`" in transfer and "transferred_cost" not in transfer
+
+
+def test_bound_host_loads_reviewed_workflows_and_registered_task_tools(tmp_path):
+    from agents import ModelSettings
+    from agents.testing import ScriptedModel
+
+    from investorch_harness.agents import create_agent
+    from investorch_harness.application.skills import SkillOperations
+    from tests.support.config import make_test_config
+
+    config = make_test_config(tmp_path)
+    skills = SkillOperations(config=config)
+    tools = {tool.name for tool in create_agent(ScriptedModel(), ModelSettings(), config).tools}
+    reviewed = json.loads(LOCK.read_text())["skills"]
+    assert sorted(entry["name"] for entry in skills.enabled_catalog()) == sorted(reviewed)
+    loaded = {name: skills.load(name) for name in reviewed}
+    for name, metadata in reviewed.items():
+        skill = loaded[name]
+        assert skill["version"] == metadata["version"], name
+        assert hashlib.sha256(skill["content"].encode()).hexdigest() == metadata["files"]["SKILL.md"], name
+        assert sorted(skill["resources"]) == sorted(metadata["files"].keys() - {"SKILL.md"}), name
+    guide = skills.inspect_content("rqalpha-strategy", OPERATIONS)["content"]
+    for name in ("run_backtest", "get_backtest", "cancel_backtest", "get_core_status"):
+        assert name in tools and f"`{name}`" in guide
+    assert "detach=true" in guide and "run_id" in guide
+    assert "backtest show" not in loaded["rqalpha-strategy"]["content"]
+    assert "get_core_status" not in loaded["qmt-strategy"]["content"]

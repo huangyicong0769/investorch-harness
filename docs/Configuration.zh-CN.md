@@ -6,7 +6,11 @@
 
 默认根目录为 `~/.investorch`。Core 的 `core.toml` 保存 `paths.workspace`、`paths.state`、`backtest.*`、`portfolio_tools.*` 和 `cnequity.config_path`。移动目录必须停写、备份并离线完成。`investorch.toml` 保存本页的模型示例、授权、审批及 `cnequity.mcp_cache_tools_list` 等宿主字段，`mcp.toml` 保存 MCP 注册表。接管后，旧文件中残留的业务字段不会覆盖 Core。
 
-Settings 同时显示两侧设置。两边都有草稿时分别保存，每次只修改一个文件。外部修改的热设置在下次读取操作快照时生效，等待重启的字段仍使用原值。可用 `get_config` 读取生效值。`persist=false` 只改变当前宿主，单次回测假设应通过 `run_backtest.parameters` 提供。
+Settings 同时显示两侧保存值，两侧改动须分别保存。`get_config` 读取当前实例的生效值及本地覆盖值。其他客户端的热更新会在下次查询时体现。手动编辑 `core.toml` 后，执行 `investorch config reload --root "$ROOT"` 并核对待重启项。数据源调整需协调重启 Core 并重新打开 Harness。
+
+`persist=false` 可在本进程覆盖账本页大小、初始资金和模拟参数。单次 `run_backtest` 传入的非空值优先，包括 `0` 和 `false`。模拟参数省略或传入 `null` 时，若有同名临时设置，就继承该值。若无同名临时设置，`submitted.parameters` 会保留显式 `null`，省略的键仍然省略。完整生效值见 `runtime`。
+
+队列、Worker 解释器、产物目录、日志预览和数据检查限制由服务共享，必须持久化。通过 `backtest.python_executable` 指定已准备的解释器，后续提交使用它。需要安装相同版本的 Core、RQAlpha 6.4.2 和策略依赖。重置该字段可恢复使用服务解释器。从实际任务的回执核对 Worker 信息。
 
 ## 两层配置
 

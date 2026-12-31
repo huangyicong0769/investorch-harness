@@ -31,7 +31,7 @@ from .continuation import MainRunSession
 from .usage import TokenUsage, UsageHandler, UsageTracker
 
 if TYPE_CHECKING:
-    from investorch.api import PortfolioOperations
+    from investorch.api import AsyncPortfolios
 
     from investorch_harness.application.skills import SkillOperations
     from investorch_harness.runtime.control import RunControl
@@ -209,7 +209,7 @@ class AgentLoop:
         agent: Agent[AgentContext],
         compaction_agent: Agent,
         config: AppConfig,
-        portfolios: PortfolioOperations,
+        portfolios: AsyncPortfolios,
         model_factory: Callable[[AgentModelConfig], Model],
         successful_tool_handler: SuccessfulToolHandler = _ignore_successful_tool,
         skills: SkillOperations | None = None,

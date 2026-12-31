@@ -48,10 +48,22 @@ def test_doctor_invalid_configuration_reports_error_without_secret_values(tmp_pa
 
 def test_backup_cli_creates_and_verifies_without_touching_default_home(tmp_path):
     root = tmp_path / "source"
+    from investorch.api import Client
+
     initialize(load_config(root))
     output = tmp_path / "backup.zip"
+    client = Client(root=root)
+    client.settings.snapshot()
+    blocked = run_cli(tmp_path, "backup", "create", "--root", str(root), "--output", str(output))
+    assert blocked.returncode != 0 and "Traceback" not in blocked.stderr
+    # The unconditional offline warning also says "stop". Check the failure itself.
+    reason = next((line for line in blocked.stderr.casefold().splitlines() if line.startswith("backup failed:")), "")
+    assert "instance" in reason and "in use" in reason and "stop " in reason, blocked.stderr
+    assert not output.exists() and client.service.status()["state"] == "running"
+    client.service.stop()
     created = run_cli(tmp_path, "backup", "create", "--root", str(root), "--output", str(output))
     assert created.returncode == 0, created.stderr
+    assert client.service.status()["state"] == "stopped"
     assert json.loads(created.stdout)["path"] == str(output)
     verified = run_cli(tmp_path, "backup", "verify", str(output))
     assert verified.returncode == 0, verified.stderr
@@ -99,21 +111,21 @@ def test_terminal_binding_and_updates_share_an_explicit_core_root(tmp_path, clie
     root = tmp_path / "private copy"
     core = init_core(root=root, workspace="research/strategies", state="book/ledger")
     option = ["--root", str(root)]
-    original = core.config.portfolio_db.read_bytes()
+    original = core.portfolio_db.read_bytes()
     refused = run_cli(tmp_path, "--update", *option)
     assert refused.returncode != 0
     assert f"investorch-agent web --root {shlex.quote(str(root))}" in refused.stderr
-    assert not (core.config.state_dir / "harness.json").exists()
+    assert not (core.state_dir / "harness.json").exists()
 
     started = run_cli(tmp_path, *client, *option)
     assert started.returncode == 0, started.stderr
     assert f"investorch-agent web --root {shlex.quote(str(root))}" in started.stdout
-    assert (core.config.state_dir / "harness.json").exists()
-    assert (core.config.state_dir / "sessions.db").exists()
-    assert (core.config.workspace_dir / "skills/investorch-portfolio/SKILL.md").exists()
+    assert (core.state_dir / "harness.json").exists()
+    assert (core.state_dir / "sessions.db").exists()
+    assert (core.workspace_dir / "skills/investorch-portfolio/SKILL.md").exists()
     updated = run_cli(tmp_path, "--update", *option)
     assert updated.returncode == 0 and "unchanged=6" in updated.stdout
-    assert core.config.portfolio_db.read_bytes() == original
+    assert core.portfolio_db.read_bytes() == original
     assert not (root / "state").exists() and not (root / "workspace").exists()
     assert not (tmp_path / "home/.investorch").exists()
 

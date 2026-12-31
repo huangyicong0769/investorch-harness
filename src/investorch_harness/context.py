@@ -12,7 +12,7 @@ from investorch_harness.config import AppConfig, ConfigError
 from investorch_harness.config_schema import FOLLOW_UP_BEHAVIORS, PERMISSION_MODES
 
 if TYPE_CHECKING:
-    from investorch.api import PortfolioOperations
+    from investorch.api import AsyncPortfolios
 
     from investorch_harness.agents.usage import TokenUsage
     from investorch_harness.application.session_models import SessionModelStore
@@ -71,7 +71,7 @@ class AgentContext:
     execution: ExecutionState
     session_id: str
     run_id: str
-    portfolios: PortfolioOperations
+    portfolios: AsyncPortfolios
     skills: SkillOperations | None = None
     turn: TurnState = field(default_factory=TurnState)
     todo_update_handler: TodoUpdateHandler | None = None

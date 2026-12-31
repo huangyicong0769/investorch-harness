@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Request
@@ -54,7 +55,7 @@ def require_offline_path_changes(keys: list[str]) -> None:
         raise APIError(
             422,
             "offline_migration_required",
-            "Data directories are read-only in Settings. Stop all clients, back up and copy the data, "
+            "Data directories are read-only in Settings. Stop clients and Core Service, back up and copy the data, "
             "then edit the directory configuration offline and run investorch-agent doctor before restarting.",
         )
 
@@ -97,7 +98,9 @@ def require_unused_connections(
 @router.get("")
 async def read_config(request: Request) -> dict[str, Any]:
     try:
-        config = available_config(request).snapshot()
+        config = await asyncio.to_thread(
+            available_config(request).snapshot, refresh_core=request.app.state.host is not None
+        )
     except ConfigError as exc:
         raise APIError(409, "recovery_required", str(exc)) from None
     values = config.public(saved=True)
@@ -136,7 +139,7 @@ async def read_config_schema(request: Request) -> dict[str, Any]:
 @router.patch("")
 async def update_config(body: ConfigChanges, host: Host) -> dict[str, Any]:
     require_unused_connections(host, changes=body.changes)
-    return apply_changes(host.config, body)
+    return await asyncio.to_thread(apply_changes, host.config, body)
 
 
 @router.post("/reset")
@@ -144,7 +147,7 @@ async def reset_config(body: ResetConfig, host: Host) -> dict[str, Any]:
     require_offline_path_changes(body.keys)
     require_unused_connections(host, reset_keys=tuple(body.keys))
     try:
-        return host.config.reset(body.keys)
+        return await asyncio.to_thread(host.config.reset, body.keys)
     except ConfigError as exc:
         raise APIError(422, "invalid_configuration", str(exc), details={"errors": exc.errors}) from None
     except OSError:

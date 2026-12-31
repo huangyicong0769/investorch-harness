@@ -7,11 +7,11 @@ from pathlib import Path
 
 import httpx
 from agents import Agent
+from investorch.api import AsyncClient
 
 from investorch_harness.application import (
     ApplicationHost,
     ApprovalCoordinator,
-    PortfolioOperations,
     PortfolioSessionWorkflows,
 )
 from investorch_harness.application.presentation_state import SessionPresentationStore
@@ -67,7 +67,7 @@ async def open_test_web(
         session_models=runtime.runtime.session_models,
         permission_mode="manual",
     )
-    portfolios = PortfolioOperations(config=runtime.config)
+    portfolios = AsyncClient(root=runtime.config.root).portfolios
     skills = SkillOperations(config=runtime.config)
     host = ApplicationHost(
         config=runtime.config,

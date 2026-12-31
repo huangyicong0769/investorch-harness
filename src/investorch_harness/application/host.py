@@ -12,7 +12,8 @@ from zoneinfo import ZoneInfo
 
 from agents import SQLiteSession
 from agents.mcp import MCPServer, MCPServerManager
-from investorch.api import PortfolioOperations, open_core
+from investorch.api import AsyncClient, AsyncPortfolios, InstanceError, ServiceError
+from investorch.api import ConfigError as CoreConfigError
 
 from investorch_harness.agents import (
     AgentLoop,
@@ -27,7 +28,7 @@ from investorch_harness.agents.prompts import main_system_prompt
 from investorch_harness.agents.skill_review import create_skill_review_agent
 from investorch_harness.agents.title import generate_session_title
 from investorch_harness.agents.usage import UsageHandler
-from investorch_harness.config import AgentModelConfig, AppConfig
+from investorch_harness.config import AgentModelConfig, AppConfig, ConfigError
 from investorch_harness.context import AppState, ExecutionState
 from investorch_harness.inputs import UserInput
 from investorch_harness.journal import SessionJournal
@@ -121,7 +122,7 @@ class ApplicationHost:
     journal: SessionJournal
     runtime: AgentRuntime
     sessions: SessionOperations
-    portfolios: PortfolioOperations
+    portfolios: AsyncPortfolios
     skills: SkillOperations
     portfolio_sessions: PortfolioSessionWorkflows
     skill_sessions: SkillSessionWorkflows
@@ -179,9 +180,11 @@ async def open_application_host(
     chatgpt_auth: ChatGPTAuth | None = None,
 ) -> AsyncIterator[ApplicationHost]:
     callbacks = callbacks or ApplicationCallbacks()
-    core = await asyncio.to_thread(open_core, root=config.root)
-    if core.config.portfolio_db != config.portfolio_db or core.config.workspace_dir != config.workspace_dir:
-        raise ValueError("Core paths changed before Host startup. Restart the application.")
+    core = AsyncClient(root=config.root)
+    try:
+        config.bind_service(await core.settings.snapshot())
+    except (CoreConfigError, InstanceError, ServiceError) as exc:
+        raise ConfigError(str(exc)) from None
     journal = SessionJournal(config.session_journal_dir, ZoneInfo(config["runtime.default_timezone"]))
     presentation_state = SessionPresentationStore(callbacks.handle_presentation_state)
     await asyncio.to_thread(check_session_database, config.sessions_db)
